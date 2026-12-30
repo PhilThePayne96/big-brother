@@ -14,9 +14,12 @@
 !/sito/mappa.js
 !/sito/aspetto.js
 !/sito/animali.js
+!/sito/meteo.js
+!/sito/effetti.js
 !/sito/dati/
 /sito/dati/*
 !/sito/dati/confini.json
 !/sito/dati/dirette.json
 !/sito/dati/paesi.json
 !/sito/dati/relitti.json
+!/sito/dati/porti.json

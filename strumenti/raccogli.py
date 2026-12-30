@@ -1,8 +1,8 @@
 """Scarica le fonti che il browser non può leggere e le riduce in sito/dati/*.json.
-Uso: python raccogli.py [nomi]   (senza nomi: tutte le fonti a cadenza; "relitti" solo se chiesto o se manca il file)
+Uso: python raccogli.py [nomi]   (senza nomi: tutte le fonti a cadenza; "relitti" e "porti" solo se chiesti o se manca il file)
 Con MAPPA_ONLINE=indirizzo del sito, prima riprende i file già pubblicati.
 Se una fonte non risponde o dà un risultato anomalo resta il file di prima, con la sua data. Solo libreria standard."""
-import csv, io, json, os, re, sys, time, urllib.parse, urllib.request
+import csv, io, json, math, os, re, sys, time, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
@@ -11,10 +11,10 @@ from pathlib import Path
 DATI = Path(os.environ.get('MAPPA_DATI') or Path(__file__).resolve().parent.parent / 'sito' / 'dati')
 adesso = lambda: datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
-def leggi(url, attesa=60):
+def leggi(url, attesa=60, tipo='*/*'):
     for giro in range(2):
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'world-map-reader/1.0'}), timeout=attesa) as r: return r.read()
+            with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'world-map-reader/1.0', 'Accept': tipo}), timeout=attesa) as r: return r.read()
         except Exception:
             if giro: raise
             time.sleep(3)
@@ -69,9 +69,23 @@ def area(testo):
             if anelli and len(anelli[0]) > 3: out.append([c.removeprefix('Poly_'), 'P', [a for a in anelli if len(a) > 3]])
     return sorted(out, key=lambda x: ['Affected', 'area', 'Green', 'Orange', 'Red', 'rotta'].index(x[0]))
 
+def ciclone(testo):
+    """Raggio in km dei venti oltre 60 km/h all'ultima posizione e vento massimo indicato. GDACS mette la fascia del momento con la data, non con 'km/h'."""
+    f = json.loads(testo)['features']; c = next(x for x in f if x['properties'].get('Class') == 'Point_Centroid'); (lon, lat), p = c['geometry']['coordinates'][:2], c['properties']; out = {}
+    vento = p.get('severitydata') or {}
+    if vento.get('severityunit') == 'km/h' and 0 < float(vento.get('severity') or 0) < 500: out['vento'] = round(float(vento['severity']))
+    for x in f:
+        q = x['properties']
+        if q.get('Class') == 'Poly_Green' and 'km/h' not in (q.get('polygonlabel') or '') and q.get('polygondate') == p.get('todate') and x['geometry']['type'] == 'Polygon':
+            d = [math.hypot(((a - lon + 180) % 360 - 180) * math.cos(math.radians(lat)), b - lat) * 111.2 for a, b in x['geometry']['coordinates'][0]]; r = round(sum(d) / len(d))
+            if r >= 10: out['raggio'] = r
+    return out
+
 def metti_area(v):
     """Un'area che non si legge non blocca il resto: la mappa scrive che non è disponibile."""
-    try: v['area'] = area(leggi(f"https://www.gdacs.org/gdacsapi/api/polygons/getgeometry?eventtype={v['tipo']}&eventid={v['id'][0]}&episodeid={v['id'][1]}", 20))
+    try:
+        t = leggi(f"https://www.gdacs.org/gdacsapi/api/polygons/getgeometry?eventtype={v['tipo']}&eventid={v['id'][0]}&episodeid={v['id'][1]}", 20); v['area'] = area(t)
+        if v['tipo'] == 'TC': v.update(ciclone(t))
     except Exception as e: print(f"area non letta {v['tipo']} {v['id']}: {type(e).__name__} {e}"[:150])
 
 def disastri(testo=None):
@@ -121,8 +135,23 @@ def relitti(testo=None):
         if m: out.append([*coord(m[1], m[2]), next((r[k]['value'] for k in 'iea' if k in r), ''), r['s']['value'].rsplit('/', 1)[1]])
     return {'dati': out}
 
+def porti(testo=None):
+    """Codici UN/LOCODE dei luoghi, come ITGOA, col nome: serve a leggere le destinazioni scritte dalle navi.
+    Dati Wikidata (CC0) dal servizio QLever, perché quello ufficiale va fuori tempo. Più voci per codice (città, porto, stazione): vince il nome più corto, mai un aeroporto."""
+    q = '''PREFIX wdt: <http://www.wikidata.org/prop/direct/> PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+ SELECT ?c ?i ?e WHERE{?s wdt:P1937 ?c. OPTIONAL{?s rdfs:label ?i FILTER(LANG(?i)="it")} OPTIONAL{?s rdfs:label ?e FILTER(LANG(?e)="en")}}'''
+    out = {}
+    for r in json.loads(testo or leggi('https://qlever.cs.uni-freiburg.de/api/wikidata?query=' + urllib.parse.quote(q), 50, 'application/sparql-results+json'))['results']['bindings']:
+        c = r['c']['value'].replace(' ', ''); n = next((r[k]['value'] for k in 'ie' if k in r), '')
+        if re.search(r'aeroport|airport|airfield|air base|stazion|station|terminal|heliport|eliport', n, re.I): continue
+        n = re.sub(r'^(porto d(i|el|ella|ello|ei|elle) |porto dell\'|port of (the )?)', '', n, flags=re.I); n = n[:1].upper() + n[1:]
+        if re.fullmatch(r'[A-Z]{2}[A-Z2-9]{3}', c) and n and (c not in out or (len(n), n) < (len(out[c]), out[c])): out[c] = n
+    out.setdefault('CNSHA', 'Shanghai')  # Wikidata lo dà solo all'aeroporto
+    return {'dati': dict(sorted(out.items()))}
+
 # nome: (funzione, minimo di voci sotto il quale il risultato è anomalo)
-FONTI = {'incendi': (incendi, 5000), 'disastri': (disastri, 1), 'maremoti': (maremoti, 1), 'iceberg': (iceberg, 5), 'relitti': (relitti, 25000)}
+FONTI = {'incendi': (incendi, 5000), 'disastri': (disastri, 1), 'maremoti': (maremoti, 1), 'iceberg': (iceberg, 5), 'relitti': (relitti, 25000), 'porti': (porti, 30000)}
+UNA_VOLTA = ('relitti', 'porti')  # solo se chiesti o se manca il file
 
 def salva(nome, o):
     DATI.mkdir(parents=True, exist_ok=True); f = DATI / f'{nome}.json'; p = f.with_suffix('.tmp')
@@ -146,7 +175,7 @@ def riprendi(sito, nome):
     except Exception as e: print(f'non ripreso {nome}: {type(e).__name__} {e}'[:150])
 
 if __name__ == '__main__':
-    nomi = sys.argv[1:] or [n for n in FONTI if n != 'relitti' or not (DATI / 'relitti.json').exists()]
+    nomi = sys.argv[1:] or [n for n in FONTI if n not in UNA_VOLTA or not (DATI / f'{n}.json').exists()]
     if set(nomi) - set(FONTI): sys.exit(f'Fonti: {", ".join(FONTI)}')
     with ThreadPoolExecutor(5) as p:
         if os.environ.get('MAPPA_ONLINE'): list(p.map(lambda n: riprendi(os.environ['MAPPA_ONLINE'], n), nomi))

@@ -12,7 +12,7 @@ const eta = d => { const h = (Date.now() - new Date(d)) / 36e5; return h < 48 ? 
 // file preparati dai nostri script: "vecchio" oltre le ore indicate
 const file = async (n, ore) => { const d = await json(`dati/${n}.json`); d.vecchio = ore && Date.now() - new Date(d.aggiornato) > ore * 36e5 ? eta(d.aggiornato) : ''; return d; };
 
-const map = new maplibregl.Map({container: 'mappa', style: 'https://tiles.openfreemap.org/styles/dark', center: [12.5, 42], zoom: innerWidth < 700 ? 3.6 : 4.3, attributionControl: {compact: true}});
+const map = new maplibregl.Map({fadeDuration: 250, /* con i 300 ms di serie, su schermi a 165 Hz, etichette e misura del globo si agganciano e la mappa non si ferma più */ container: 'mappa', style: 'https://tiles.openfreemap.org/styles/dark', center: [12.5, 42], zoom: innerWidth < 700 ? 3.6 : 4.3, attributionControl: {compact: true, customAttribution: '<a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a>'}});
 map.addControl(new maplibregl.NavigationControl(), 'top-right');
 map.on('style.load', () => map.setProjection({type: 'globe'}));
 
@@ -50,20 +50,21 @@ const VOCI = [
  {k: 'incendi', g: 'Eventi naturali', n: 'Punti caldi e incendi, 24 ore', c: '#ff5a36', on: 1, min: 30, i: 'fiamma', da: 5.5, calore: 1, d: perZoom(5.5, passi(['get', 'mw'], [0, .28, 200, .8]), 10, passi(['get', 'mw'], [0, .6, 200, 1.5])), t: p => `Punto caldo, ${num(p.mw)} MW`, s: (p, g) => [daPosizione(g)],
   carica: async () => { const d = await file('incendi', 6), b = +new Date(d.base); return {f: d.dati.map(([x, y, mw, m]) => pt(x, y, {mw, t: b + m * 6e4})), n: d.dati.length, vecchio: d.vecchio}; },
   h: p => `<b>Punto caldo dal satellite</b><br>Potenza ${num(p.mw)} MW<br>Di solito è un incendio, può essere anche un vulcano o un impianto<br><small>${ora(p.t)} · NASA FIRMS, satellite NOAA-20</small>`},
- {k: 'eruzioni', g: 'Eventi naturali', n: 'Vulcani in attività', c: '#ff2e63', on: 1, min: 60, i: 'vulcano', d: 1, t: p => p.nome, s: (p, g) => [daPosizione(g)],
+ {k: 'eruzioni', g: 'Eventi naturali', n: 'Vulcani in attività', c: '#ff2e63', on: 1, min: 60, i: 'vulcano', d: 1, t: p => p.nome, s: (p, g) => [daPosizione(g)], dopo: f => Effetti.luoghi('eruzioni', {vulcani: f.map(x => ({lon: x.geometry.coordinates[0], lat: x.geometry.coordinates[1]}))}),
   carica: async () => { const e = (await json('https://eonet.gsfc.nasa.gov/api/v3/events?status=open&category=volcanoes&days=60')).events; const f = e.map(x => [x, x.geometry.filter(g => g.type === 'Point').at(-1)]).filter(x => x[1]); return {f: f.map(([x, g]) => pt(...g.coordinates, {nome: x.title, t: g.date, url: x.sources[0]?.url})), n: f.length}; },
-  h: p => `<b>${esc(p.nome)}</b><br><small>Ultima segnalazione ${giorno(p.t)} · NASA EONET, elenco parziale</small><br>${link(p.url, 'Fonte')}`},
+  h: p => `<b>${esc(p.nome)}</b><br><small>Ultima segnalazione ${giorno(p.t)} · NASA EONET, elenco parziale. Fumo e lapilli sono una rappresentazione: la fonte dice solo che è in attività, non quanto fumo fa né quanto sale</small><br>${link(p.url, 'Fonte')}`},
  {k: 'disastri', g: 'Eventi naturali', n: 'Alluvioni, cicloni, siccità', c: '#4f8cff', on: 1, min: 30, i: 'alluvione', d: .9, dopo: areeDisastri, tipi: [['Allerta bassa', COL_ALLERTA.Green, 'fermo'], ['Media', COL_ALLERTA.Orange, 'fermo'], ['Alta', COL_ALLERTA.Red, 'fermo']],
   im: ['match', ['get', 'tipo'], ...Object.entries(FIGURE).flatMap(([t, f]) => [t, ['match', ['get', 'livello'], ...['Red', 'Orange'].flatMap(l => [l, ic(f, COL_ALLERTA[l])]), ic(f, COL_ALLERTA.Green)]]), ic('fermo', COL_ALLERTA.Green)],
   t: p => `${DISASTRI[p.tipo] || p.tipo}${p.nome ? ' ' + p.nome : ''}`, s: perNome,
   carica: async () => { const d = await file('disastri', 6); return {f: d.dati.map(({area, ...x}) => ({...pt(x.lon, x.lat, {...x, conArea: !!area?.length}), area})), n: d.dati.length, vecchio: d.vecchio}; },
-  h: p => `<b>${esc(DISASTRI[p.tipo] || p.tipo)}${p.nome ? ' ' + esc(p.nome) : ''}</b><br>Allerta ${esc(ALLERTA[p.livello] || p.livello)}<br>${p.conArea ? (p.tipo === 'TC' ? 'Sulla mappa: rotta e fasce di vento oltre 60, 90 e 120 km/h' : 'Area colpita disegnata sulla mappa') : 'Area colpita non disponibile'}<br><small>Dal ${giorno(p.dal)} al ${giorno(p.al)} · GDACS, dato indicativo</small><br>${link(p.url, 'Scheda')}`},
+  h: p => `<b>${esc(DISASTRI[p.tipo] || p.tipo)}${p.nome ? ' ' + esc(p.nome) : ''}</b><br>Allerta ${esc(ALLERTA[p.livello] || p.livello)}<br>${p.conArea ? (p.tipo === 'TC' ? 'Sulla mappa: rotta e fasce di vento oltre 60, 90 e 120 km/h' : 'Area colpita disegnata sulla mappa') : 'Area colpita non disponibile'}${p.tipo === 'TC' ? `${p.vento ? `<br>Vento massimo indicato: ${num(p.vento)} km/h` : ''}<br><small>La spirale di nubi è una rappresentazione. ${p.raggio ? `È larga 2,2 volte la zona con venti oltre 60 km/h (raggio ${num(p.raggio)} km)` : 'La larghezza è indicativa, la fonte non la dà'}; da molto lontano è ingrandita. Il verso in cui gira è quello vero</small>` : p.tipo === 'VO' ? '<br><small>Fumo e lapilli sono una rappresentazione</small>' : ''}<br><small>Dal ${giorno(p.dal)} al ${giorno(p.al)} · GDACS, dato indicativo</small><br>${link(p.url, 'Scheda')}`},
  {k: 'maremoti', g: 'Eventi naturali', n: 'Bollettini maremoto', c: '#00e5c0', on: 1, min: 15, i: 'maremoto', im: ['case', ['get', 'attivo'], ic('maremoto', '#ff3b3b'), ic('maremoto', '#00e5c0')], d: ['case', ['get', 'attivo'], 1.4, .85], t: p => p.attivo ? 'Allerta maremoto' : 'Bollettino maremoto', s: (p, g) => [daPosizione(g)],
   carica: async () => { const d = await file('maremoti', 6), f = d.dati.map(x => ({...x, attivo: x.categoria !== 'Information' && Date.now() - new Date(x.data) < 864e5})), a = f.filter(x => x.attivo).length; return {f: f.map(x => pt(x.lon, x.lat, x)), n: a ? `${a} in allerta` : 'nessuna allerta', vecchio: d.vecchio}; },
   h: p => `<b>${p.attivo ? 'Allerta maremoto' : p.categoria === 'Information' ? 'Bollettino informativo, nessuna allerta' : 'Allerta di oltre 24 ore fa'}</b><br>${esc(p.luogo)}${p.magnitudo ? '<br>Magnitudo ' + num(p.magnitudo) : ''}<br><small>${ora(p.data)} · NOAA. Per la sicurezza valgono solo gli avvisi ufficiali</small><br>${link(p.url, 'Bollettino')}`},
  {k: 'vulcani', g: 'Eventi naturali', n: 'Tutti i vulcani', c: '#e0a07d', i: 'vulcano', da: 3.5, r: 2, d: perZoom(3.5, .4, 8, .9), t: p => p.nome, s: perNome,
   carica: async () => { const d = await json('https://volcanoes.usgs.gov/vsc/api/volcanoApi/volcanoesGVP'); return {f: d.map(v => pt(v.longitude, v.latitude, {nome: v.vName, paese: v.country, m: v.elevation_m, url: String(v.webpage || '').replace('http://', 'https://')})), n: d.length}; },
   h: p => `<b>${esc(p.nome)}</b><br>${num(p.m)} m di altezza<br><small>Global Volcanism Program, Smithsonian Institution. L'elenco non dice se è attivo</small><br>${link(p.url, 'Scheda')}`},
+ {k: 'meteo', g: 'Eventi naturali', n: 'Pioggia e neve', c: '#6fb4ff', on: 1, min: 10, i: 'neve', tipi: [['Pioggia debole', '#82beff', 'pioggia'], ['Forte', '#9146eb', 'pioggia'], ['Neve', '#eaf4ff', 'neve']], monta: montaPiogge},
  {k: 'pioggia', g: 'Eventi naturali', n: 'Pioggia dal radar', c: '#6f8cff', min: 10, i: 'pioggia',
   monta: async () => { const d = await json('https://api.rainviewer.com/public/weather-maps.json'), p = d.radar.past.at(-1), t = [`${d.host}${p.path}/256/{z}/{x}/{y}/2/1_1.png`];
    if (map.getSource('pioggia')) map.getSource('pioggia').setTiles(t); else { map.addSource('pioggia', {type: 'raster', tileSize: 256, maxzoom: 6, tiles: t, attribution: '<a href="https://www.rainviewer.com/">Weather data by RainViewer</a>'}); map.addLayer({id: 'pioggia', type: 'raster', source: 'pioggia', paint: {'raster-opacity': .7}}, etichette); }
@@ -82,6 +83,7 @@ const VOCI = [
      paint: {'icon-opacity': ['step', ['zoom'], .95, 13, ['case', in3d(80), 0, .95], 15, ['case', in3d(12), 0, .95]]}});
     map.addSource('navi3d', {type: 'geojson', data: fc([])}); map.addLayer({id: 'navi-3d', type: 'fill-extrusion', source: 'navi3d', minzoom: 13, paint: {'fill-extrusion-color': ['get', 'colore'], 'fill-extrusion-height': ['get', 'alto'], 'fill-extrusion-base': ['get', 'basso'], 'fill-extrusion-opacity': .95}}); }
    return 'dal vivo'; }, h: p => nave(p)},
+ {k: 'mare', g: 'Mare', n: 'Mare mosso', c: '#4fc3e8', min: 15, i: 'onda', tipi: FRECCE.map(([h, c], i) => [h ? `${num(h)} m` : 'Calmo', c, 'freccia']), monta: montaOnde, t: p => `Onde di ${uno(p.h)} m`, h: p => schedaMare(p)},
  {k: 'iceberg', g: 'Mare', n: 'Grandi iceberg', c: '#e8f7ff', on: 1, min: 360, i: 'iceberg', d: passi(['sqrt', ['get', 'km2']], [5, .6, 60, 1.6]), t: p => `Iceberg ${p.nome}`,
   carica: async () => { const d = await file('iceberg', 48); return {f: d.dati.map(x => pt(x.lon, x.lat, x)), n: d.dati.length, vecchio: d.vecchio}; },
   h: p => `<b>Iceberg ${esc(p.nome)}</b><br>${num(p.km2)} km²<br><small>Posizione del ${giorno(p.data)} · US National Ice Center</small>`},
@@ -103,14 +105,14 @@ const VOCI = [
    const [tutti, grandi] = await Promise.all([json(INAT + z), json(INAT.replace('&taxon_id=1&', GRANDI + '&').replace('per_page=200', 'per_page=100') + z).catch(e => (console.info('animali grandi non letti', String(e)), {results: []}))]);
    const f = [...new Map([...tutti.results, ...grandi.results].map(o => [o.uri, o])).values()].map(o => [o, o.photos?.find(x => APERTE.test(x.license_code))]).filter(([o, x]) => o.geojson && x);
    return {f: f.map(([o, x]) => pt(...o.geojson.coordinates, {nome: o.taxon?.preferred_common_name || o.taxon?.name, sci: o.taxon?.name, gruppo: animale(o.taxon?.ancestor_ids), img: x.url.replace('square', 'medium'), url: o.uri, t: o.observed_on, chi: x.attribution, sfocata: !!o.obscured})), n: `${f.length} ${vicino ? 'qui' : 'recenti'}`}; },
-  h: p => `<b>${esc(p.nome)}</b>${p.sci !== p.nome ? `<br><i>${esc(p.sci)}</i>` : ''}<img src="${esc(p.img)}" alt="${esc(p.nome)}"><small>${giorno(p.t)}${p.sfocata ? ' · posizione sfocata per proteggerlo' : ''}<br>${esc(p.chi)}</small><br>${link(p.url, 'iNaturalist')}`},
+  h: p => `<b>${esc(p.nome)}</b>${p.sci !== p.nome ? `<br><i>${esc(p.sci)}</i>` : ''}<img src="${esc(p.img)}" alt="${esc(p.nome)}"><small>Foto vera, scattata ${p.sfocata ? 'in questa zona (punto spostato apposta per proteggere l\'animale)' : 'qui'} il ${giorno(p.t)}. Non è in diretta<br>${esc(p.chi)}</small><br>${link(p.url, 'iNaturalist')}`},
  {k: 'idrofoni', g: 'Animali', n: 'Idrofoni delle orche', c: '#2ee6d6', on: 1, i: 'microfono', d: .8, t: p => p.nome,
   carica: async () => { const f = (await json('https://live.orcasound.net/api/json/feeds')).data.map(x => x.attributes).filter(a => a.visible && a.lat_lng); return {f: f.map(a => pt(a.lat_lng.lng, a.lat_lng.lat, {nome: a.name, slug: a.slug})), n: f.length}; },
   h: p => `<b>${esc(p.nome)}</b><br>Microfono sott'acqua per sentire le orche. Può essere spento<br><small>Orcasound, CC BY-NC-SA 4.0</small><br>${link('https://live.orcasound.net/listen/' + encodeURIComponent(p.slug), 'Ascolta')}`},
  {k: 'dirAnimali', g: 'Animali', n: 'Dirette video', c: '#ff4fa3', on: 1, r: 6, i: 'video', s: perNome, carica: () => diretta('Animali'), h: vediDiretta}];
 
-const CREDITI = [['https://earthquake.usgs.gov/', 'Terremoti e aree di scossa (ShakeMap): U.S. Geological Survey'], ['https://volcano.si.edu/', 'Tutti i vulcani: Global Volcanism Program, Smithsonian Institution, dal servizio USGS, uso non commerciale'], ['https://firms.modaps.eosdis.nasa.gov/', 'Punti caldi: NASA FIRMS'], ['https://eonet.gsfc.nasa.gov/', 'Vulcani in attività: NASA EONET'], ['https://www.gdacs.org/', 'Disastri: GDACS'], ['https://www.tsunami.gov/', 'Maremoti: NOAA'], ['https://www.rainviewer.com/', 'Weather data by RainViewer'],
- ['https://openwaters.io/ais/faq/license/', 'Navi: Open Waters AIS'], ['https://www.aishub.net', 'Data: AISHub contributors'], ['https://www.barentswatch.no/', 'Data delivered by BarentsWatch, NLOD 2.0'], ['https://www.digitraffic.fi/', 'Source: Fintraffic / digitraffic.fi, CC BY 4.0'], ['https://usicecenter.gov/', 'Iceberg: US National Ice Center'], ['https://www.ocean-ops.org/', 'Boe e strumenti: OceanOPS, uso non commerciale'], ['https://www.ioc-sealevelmonitoring.org/', 'Mareografi: IOC UNESCO e VLIZ, uso non commerciale'], ['https://www.wikidata.org/', 'Relitti: Wikidata, CC0'],
+const CREDITI = [['https://earthquake.usgs.gov/', 'Terremoti e aree di scossa (ShakeMap): U.S. Geological Survey'], ['https://volcano.si.edu/', 'Tutti i vulcani: Global Volcanism Program, Smithsonian Institution, dal servizio USGS, uso non commerciale'], ['https://firms.modaps.eosdis.nasa.gov/', 'Punti caldi: NASA FIRMS'], ['https://eonet.gsfc.nasa.gov/', 'Vulcani in attività: NASA EONET'], ['https://www.gdacs.org/', 'Disastri: GDACS'], ['https://www.tsunami.gov/', 'Maremoti: NOAA'], ['https://open-meteo.com/', 'Pioggia, neve e onde: Weather data by Open-Meteo.com, CC BY 4.0, rielaborati in colori ed effetti'], ['https://www.nco.ncep.noaa.gov/pmb/products/gfs/', 'Modello della pioggia e della neve: NOAA NCEP GFS'], ['https://www.ecmwf.int/en/forecasts/datasets/open-data', 'Modello delle onde: ECMWF WAM, CC BY 4.0'], ['https://github.com/open-meteo/typescript-omfiles', 'Lettore dei file di Open-Meteo: @openmeteo/file-reader, GPL 2.0'], ['https://www.rainviewer.com/', 'Weather data by RainViewer'],
+ ['https://openwaters.io/ais/faq/license/', 'Navi: Open Waters AIS'], ['https://www.aishub.net', 'Data: AISHub contributors'], ['https://www.barentswatch.no/', 'Data delivered by BarentsWatch, NLOD 2.0'], ['https://www.digitraffic.fi/', 'Source: Fintraffic / digitraffic.fi, CC BY 4.0'], ['https://usicecenter.gov/', 'Iceberg: US National Ice Center'], ['https://www.ocean-ops.org/', 'Boe e strumenti: OceanOPS, uso non commerciale'], ['https://www.ioc-sealevelmonitoring.org/', 'Mareografi: IOC UNESCO e VLIZ, uso non commerciale'], ['https://www.wikidata.org/', 'Relitti e nomi dei porti: Wikidata, CC0'],
  ['https://www.inaturalist.org/', 'Animali: iNaturalist, licenza scritta sotto ogni foto'], ['https://www.orcasound.net/', 'Idrofoni: Orcasound, CC BY-NC-SA 4.0'], ['https://cloudless.eox.at/', 'Satellite: EOxCloudless by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2020), CC BY-NC-SA 4.0'], ['https://openfreemap.org/', 'Mappa: OpenFreeMap, © OpenMapTiles, dati OpenStreetMap'], ['https://www.naturalearthdata.com/', 'Confini: Natural Earth'], ['https://flagcdn.com/', 'Bandiere: Flagpedia'], ['https://game-icons.net/', 'Icone di animali: Lorc, Delapouite e altri di game-icons.net, CC BY 3.0, ricolorate'], ['https://pictogrammers.com/library/mdi/', 'Icone di animali: Material Design Icons, Apache 2.0'], ['https://phosphoricons.com/', 'Icona degli insetti: Phosphor, MIT'], ['https://github.com/tilezen/joerd/blob/master/docs/attribution.md', 'Rilievo: Mapzen Terrain Tiles, con dati USGS (3DEP, SRTM, GMTED2010), NOAA ETOPO1, EU-DEM Copernicus, ArcticDEM (DigitalGlobe, NSF), © Commonwealth of Australia (Geoscience Australia) 2017, © offene Daten Österreichs, Open Government Licence Canada, INEGI 2016, Land Information New Zealand 2011, © Kartverket, © Environment Agency 2015']];
 $('#crediti').innerHTML = CREDITI.map(([u, t]) => `<li>${link(u, t)}</li>`).join('');
 
@@ -130,7 +132,7 @@ function disegnaVoce(v, d) {
 async function accendi(v) {
  const s = stato[v.k]; if (!pronta || !s.on) return; if (s.corre) { s.ancora = true; return; } s.corre = true; if (!s.letto) scrivi(v, '…');
  try {
-  if (v.monta) scrivi(v, await v.monta());
+  if (v.monta) { const x = await v.monta(); scrivi(v, x.n ?? x, x.guasto); }
   else {
    const {f, n, vecchio} = await v.carica(), d = fc(f);
    if (map.getSource(v.k)) map.getSource(v.k).setData(d);
@@ -143,8 +145,9 @@ async function accendi(v) {
  s.corre = false; mostra(v, s.on); if (s.ancora) { s.ancora = false; accendi(v); }
 }
 // i punti fitti sotto, quelli rari sopra e cliccabili
-const ORDINE = ['relitti', 'navi', 'incendi', 'vulcani', 'strumenti', 'mareografi', 'foto', 'terremoti', 'disastri', 'iceberg', 'eruzioni', 'maremoti', 'idrofoni', 'dirEventi', 'dirMare', 'dirAnimali'];
-function ordina() { const s = ORDINE.map(k => strati({k})), area = k => /-area/.test(k); s.flat().filter(area).forEach(k => map.moveLayer(k)); s.forEach(g => g.filter(k => !area(k)).forEach(k => map.moveLayer(k))); }
+const ORDINE = ['meteo', 'mare', 'relitti', 'navi', 'incendi', 'vulcani', 'strumenti', 'mareografi', 'foto', 'terremoti', 'disastri', 'iceberg', 'eruzioni', 'maremoti', 'idrofoni', 'dirEventi', 'dirMare', 'dirAnimali'];
+const SFONDI = ['meteo-area', 'mare-area']; // colori del tempo e del mare: sotto i nomi
+function ordina() { const s = ORDINE.map(k => strati({k})), area = k => /-area/.test(k); s.flat().filter(k => area(k) && !SFONDI.includes(k)).forEach(k => map.moveLayer(k)); s.forEach(g => g.filter(k => !area(k)).forEach(k => map.moveLayer(k))); }
 
 let gruppo;
 VOCI.forEach(v => {
@@ -152,7 +155,7 @@ VOCI.forEach(v => {
  stato[v.k] = {on: !!v.on}; const l = document.createElement('label');
  l.innerHTML = `<input type="checkbox" id="v-${v.k}" ${v.on ? 'checked' : ''}>${figura(v.i || 'fermo', v.c)}<span>${esc(v.n)}</span><b id="n-${v.k}"></b>`; $('#livelli').append(l);
  if (v.tipi) $('#livelli').insertAdjacentHTML('beforeend', `<div class="tipi">${v.tipi.map(([n, c, i]) => `<span>${figura(i, c)}${esc(n)}</span>`).join('')}${v.scala ? '<div class="scala"></div><div><span>Scossa lieve</span><span>estrema</span></div>' : ''}</div>`);
- l.querySelector('input').onchange = e => { const s = stato[v.k]; s.on = e.target.checked; mostra(v, s.on); if (v.k === 'navi' && !s.on) togliScia(); if (!s.on && riquadro?.voce === v.k) riquadro.remove(); if (s.on && (!s.letto || scaduta(v))) accendi(v); };
+ l.querySelector('input').onchange = e => { const s = stato[v.k]; s.on = e.target.checked; mostra(v, s.on); Effetti.nuoviDati(); if (v.k === 'navi' && !s.on) togliScia(); if (!s.on && riquadro?.voce === v.k) riquadro.remove(); if (s.on && (!s.letto || scaduta(v))) accendi(v); };
 });
 const scaduta = v => v.min && Date.now() - Math.max(stato[v.k].letto || 0, stato[v.k].prova || 0) > v.min * 6e4;
 setInterval(() => { if (!document.hidden) VOCI.forEach(v => stato[v.k].on && scaduta(v) && accendi(v)); }, 6e4);
@@ -160,12 +163,23 @@ setInterval(() => { if (!document.hidden) VOCI.forEach(v => stato[v.k].on && sca
 /* Navi: dettaglio e scia si chiedono solo al clic e non si salvano */
 let ultimaNave = 0;
 function togliScia() { ultimaNave++; map.getSource('scia')?.setData(fc([])); }
+/* La destinazione la scrive a mano l'equipaggio: spesso è la sigla del porto (ITGOA), o due con la freccia (partenza>arrivo). Le sigle note si scrivono per esteso */
+let porti; const luogoDi = s => { const c = s.toUpperCase().replace(/[^A-Z0-9]/g, ''), n = c.length === 5 && ISO.includes(c.slice(0, 2)) && porti?.[c]; return n ? `${n}, ${inIt.of(c.slice(0, 2))}` : ''; };
+async function destinazione(d) {
+ d = String(d || '').trim(); if (!/[a-z0-9]/i.test(d)) return "Dove va: l'equipaggio non l'ha scritto<br>"; try { porti ??= (await file('porti')).dati; } catch (e) { console.info('fonte', 'porti', String(e)); }
+ const p = d.split(/\s*(?:<?[>=-]+>|>+|=>)\s*/).filter(Boolean), nomi = p.map(luogoDi), noti = nomi.some(Boolean), detto = i => esc(nomi[i] || p[i]);
+ if (/^for orders?$/i.test(d)) return `Dove va: aspetta istruzioni<br><small>L'equipaggio ha scritto "${esc(d)}"</small><br>`;
+ return `Diretta a: <b>${detto(p.length - 1)}</b>${p.length === 2 ? `<br>Partita da: ${detto(0)}` : ''}<br><small>${noti ? `L'equipaggio ha scritto "${esc(d)}"` : "Scritto a mano dall'equipaggio, non è una sigla di porto che conosciamo"}</small><br>`;
+}
+// mese-giorno ora, senza anno. Se è già passata lo si dice: molti si dimenticano di aggiornarla
+function arrivo(t) { const m = /^(\d\d)-(\d\d) (\d\d):(\d\d)$/.exec(t || ''); if (!m || +m[1] < 1 || m[1] > 12 || +m[2] < 1 || m[2] > 31 || m[3] > 23 || m[4] > 59) return ''; // 00-00 24:60 vuol dire "non lo so"
+  const a = new Date(), v = [-1, 0, 1].map(k => Date.UTC(a.getUTCFullYear() + k, m[1] - 1, +m[2], +m[3], +m[4])).sort((x, y) => Math.abs(x - a) - Math.abs(y - a))[0]; return `Arrivo previsto: ${ora(v)}${v < a - 36e5 ? ' (già passato, forse non aggiornato)' : ''}<br>`; }
 function nave(p) {
  const mio = ++ultimaNave, id = 'nave' + mio;
  (async () => {
   const base = 'https://ais.openwaters.io/v1/vessels/' + Number(p.mmsi), [d, t] = await Promise.allSettled([json(base), json(base + '/track')]);
   if (mio !== ultimaNave) return; const e = document.getElementById(id); let testo = '';
-  if (d.status === 'fulfilled') { const x = d.value.properties; testo += `Destinazione dichiarata: ${esc(x.destination || 'nessuna')}${x.eta ? ', arrivo ' + esc(x.eta) + ' UTC (mese-giorno)' : ''}<br>Posizione delle ${ora(x.position_at)}<br>`; }
+  if (d.status === 'fulfilled') { const x = d.value.properties; testo += `${await destinazione(x.destination)}${arrivo(x.eta)}Posizione delle ${ora(x.position_at)}<br>`; if (mio !== ultimaNave) return; }
   const c = t.status === 'fulfilled' && t.value.geometry?.type === 'LineString' && t.value.geometry.coordinates; // con un punto solo arriva un Point
   if (c?.length > 1) { let giro = 0; const u = c.map(([x, y], i) => { if (i && Math.abs(x - c[i - 1][0]) > 180) giro += x < c[i - 1][0] ? 360 : -360; return [x + giro, y]; }), tagli = [0, ...(t.value.properties.breaks || []), u.length];
    const pezzi = tagli.slice(1).map((b, i) => u.slice(tagli[i], b)).filter(s => s.length > 1), dati = {type: 'Feature', properties: {}, geometry: {type: 'MultiLineString', coordinates: pezzi}};
@@ -190,6 +204,7 @@ map.on('click', e => {
  ruota(false); const strati = cliccabili(), m = matchMedia('(pointer:coarse)').matches ? 11 : 5;
  const f = strati.length && map.queryRenderedFeatures([[e.point.x - m, e.point.y - m], [e.point.x + m, e.point.y + m]], {layers: strati})[0]; riquadro?.remove();
  if (f) { const nuovo = riquadro = new maplibregl.Popup({maxWidth: '280px'}).setLngLat(e.lngLat).setHTML(scheda(f)).addTo(map); nuovo.voce = voceDi(f).k; etichetta.remove(); if (nuovo.voce === 'navi') nuovo.on('close', () => { if (riquadro === nuovo) togliScia(); }); return; }
+ const qui = meteoQui(e.lngLat); if (qui) { riquadro = new maplibregl.Popup({maxWidth: '280px'}).setLngLat(e.lngLat).setHTML(qui).addTo(map); riquadro.voce = stato.meteo.on ? 'meteo' : 'mare'; }
  const p = map.getLayer('c-fondo') && map.queryRenderedFeatures(e.point, {layers: ['c-fondo']})[0]; if (p) paese(p.properties);
 });
 let muove, sotto = ''; map.on('mousemove', e => { if (muove) return; muove = requestAnimationFrame(() => { muove = 0; const s = cliccabili(), f = s.length && !map.isMoving() && map.queryRenderedFeatures(e.point, {layers: s})[0]; map.getCanvas().style.cursor = f ? 'pointer' : '';
@@ -243,6 +258,7 @@ async function scosse(f, v) {
 }
 /* Aree dei disastri: [classe, 'P' poligono o 'L' rotta, coordinate], ridotte da raccogli.py */
 function areeDisastri(f, v) {
+ const luogo = x => ({lon: x.properties.lon, lat: x.properties.lat, raggio: x.properties.raggio, vento: x.properties.vento}), di = t => f.filter(x => x.properties.tipo === t).map(luogo); Effetti.luoghi('disastri', {uragani: di('TC'), vulcani: di('VO')});
  const d = fc(f.flatMap(x => (x.area || []).map(([classe, tipo, c]) => ({type: 'Feature', properties: {colore: COL_ALLERTA[classe] || (x.properties.tipo === 'DR' ? '#e0a040' : COL_ALLERTA[x.properties.livello] || COL_ALLERTA.Green)}, geometry: {type: tipo === 'L' ? 'LineString' : 'Polygon', coordinates: c}}))));
  if (map.getSource('disastri-area')) return map.getSource('disastri-area').setData(d); map.addSource('disastri-area', {type: 'geojson', data: d});
  map.addLayer({id: 'disastri-area', type: 'fill', source: 'disastri-area', filter: ['==', ['geometry-type'], 'Polygon'], paint: {'fill-color': ['get', 'colore'], 'fill-opacity': .22}});
@@ -259,7 +275,7 @@ function navi3d() {
   const tipo = tipoNave(p.type), colore = NAVI.find(n => n[0] === tipo)?.[1] || ALTRE, ponte = Math.min(12, Math.max(1.5, L * .04)), su = ponte + Math.min(28, Math.max(2, L * .09)), casa = tipo === 'Passeggeri' ? [.15, .92] : tipo === 'Pesca' ? [.22, .45] : [.78, .93];
   const pezzo = (q, basso, alto, colore) => ({type: 'Feature', properties: {...p, basso, alto, colore}, geometry: {type: 'Polygon', coordinates: giro(q)}});
   return [pezzo([[0, 0], [.32, .06], [.5, .18], [.5, 1], [-.5, 1], [-.5, .18], [-.32, .06]], 0, ponte, colore), pezzo([[.38, casa[0]], [.38, casa[1]], [-.38, casa[1]], [-.38, casa[0]]], ponte, su, '#eef3f8')]; });
- const j = JSON.stringify(out.map(f => [f.properties.mmsi, f.geometry.coordinates])); if (j !== ultime3d) { ultime3d = j; s.setData(fc(out)); }
+ const j = JSON.stringify(out.map(f => [f.properties.mmsi, f.geometry.coordinates])); if (j !== ultime3d) { ultime3d = j; s.setData(fc(out)); Effetti.scafi(out); }
 }
 map.on('idle', navi3d);
 
@@ -285,5 +301,5 @@ map.on('load', async () => {
   map.addLayer({id: 'c-fondo', type: 'fill', source: 'c', paint: {'fill-color': '#4ea1ff', 'fill-opacity': ['case', ['==', ['get', 'f'], 1], .07, 0]}}, etichette);
   map.addLayer({id: 'c-linea', type: 'line', source: 'c', paint: {'line-color': '#4a6b99', 'line-width': .6}}, etichette);
   map.addLayer({id: 'c-scelto', type: 'line', source: 'c', filter: ['==', ['get', 'c'], ''], paint: {'line-color': '#7cc4ff', 'line-width': 2.5}}); } catch (e) { console.info('fonte', 'confini', String(e)); }
- pronta = true; passo(); await Promise.all(VOCI.map(accendi)); document.body.dataset.pronta = 1;
+ Effetti.prepara(); pronta = true; passo(); await Promise.all(VOCI.map(accendi)); document.body.dataset.pronta = 1;
 });

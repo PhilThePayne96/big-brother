@@ -12,6 +12,7 @@ label b{font-weight:400;color:#8aa0bd;font-size:11px;text-align:right}label b.gu
 .testa{display:flex;gap:6px;align-items:center;margin:0 16px 5px 0;font-size:12px}.testa div{white-space:normal}.etichetta{pointer-events:none}.etichetta .maplibregl-popup-content{padding:6px 9px;font-size:12px}
 .pulsa{pointer-events:none}.pulsa i{display:block;width:100%;height:100%;border-radius:50%;border:2px solid var(--c);animation:pulsa 2.4s ease-out infinite}@keyframes pulsa{from{transform:scale(.2);opacity:.95}to{transform:scale(1);opacity:0}}@media(prefers-reduced-motion:reduce){.pulsa i{animation:none;opacity:.5}}
 button{background:#152742;color:#dbe7f5;border:1px solid #2b466c;border-radius:7px;padding:4px 8px;cursor:pointer;font:inherit;font-size:12px}
+#tela-effetti{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}button:disabled{opacity:.45;cursor:default}.maplibregl-popup-content hr{border:0;border-top:1px solid #2b466c;margin:8px 0}
 button:hover,button[aria-pressed=true]{background:#2b5089}:focus-visible{outline:2px solid #7cc4ff;outline-offset:1px}
 .riga{display:flex;flex-wrap:wrap;gap:5px}details{margin-top:12px;font-size:12px}summary{cursor:pointer}
 #scheda{top:12px;right:52px;width:310px;max-height:calc(100% - 24px);overflow:auto}#scheda h2{font-size:17px;margin:0 28px 4px 0;text-transform:none;letter-spacing:0;color:inherit}#chiudi{position:absolute;top:8px;right:8px}

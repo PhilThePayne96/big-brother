@@ -5,9 +5,13 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%2310233f' stroke='%2338d6ff' stroke-width='2'/><circle cx='16' cy='16' r='5' fill='%2338d6ff'/></svg>">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
 <link rel="stylesheet" href="stile.css">
+<script type="importmap">{"imports": {"@openmeteo/file-reader": "https://cdn.jsdelivr.net/npm/@openmeteo/file-reader@0.0.21/dist/esm/index.browser.js", "@openmeteo/file-format-wasm": "https://cdn.jsdelivr.net/npm/@openmeteo/file-format-wasm@0.0.21/dist/om_file_format.web.js"},
+ "integrity": {"https://cdn.jsdelivr.net/npm/@openmeteo/file-reader@0.0.21/dist/esm/index.browser.js": "sha384-zRSHLauctqb51AQJM6pr+W9HreozJbYjrLPBvFZ3yobHVvgngVXdes9lOHnMAqPb", "https://cdn.jsdelivr.net/npm/@openmeteo/file-format-wasm@0.0.21/dist/om_file_format.web.js": "sha384-0qCA9ctxvA8rfzzAqTuzqdJbykcdC2Tl5ma3p93odP5gXEPUc9VBQu6TJkIlfsoO"}}</script>
 <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js" integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin="anonymous" defer></script>
 <script src="aspetto.js" defer></script>
 <script src="animali.js" defer></script>
+<script src="meteo.js" defer></script>
+<script src="effetti.js" defer></script>
 <script src="mappa.js" defer></script>
 </head><body>
 <div id="mappa"></div>
@@ -16,7 +20,7 @@
 <h1>BIG BROTHER</h1><small id="nota">Clicca un punto o un paese</small>
 <div id="livelli"></div>
 <h2>Vai a</h2><div class="riga" id="vai"></div>
-<h2>Vista</h2><div class="riga"><button id="sat" aria-pressed="true">Satellite</button><button id="tre" aria-pressed="false">Rilievo 3D</button><button id="gira" aria-pressed="false">Ruota</button></div>
+<h2>Vista</h2><div class="riga"><button id="sat" aria-pressed="true">Satellite</button><button id="tre" aria-pressed="false">Rilievo 3D</button><button id="effetti" aria-pressed="false">Effetti</button><button id="gira" aria-pressed="false">Ruota</button></div>
 <details><summary>Fonti e licenze</summary><ul id="crediti"></ul></details>
 </nav>
 <aside class="box" id="scheda" aria-label="Scheda del paese" hidden><button id="chiudi" aria-label="Chiudi">✕</button><div id="corpo"></div></aside>
