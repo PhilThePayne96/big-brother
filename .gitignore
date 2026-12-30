@@ -1,0 +1,20 @@
+# Passa solo quello che è scritto qui: tutto il resto non va mai online
+/*
+!/.gitignore
+!/README.md
+!/.github/
+!/sito/
+!/strumenti/
+/strumenti/*
+!/strumenti/raccogli.py
+!/strumenti/prova-dati.py
+/sito/*
+!/sito/index.html
+!/sito/stile.css
+!/sito/mappa.js
+!/sito/dati/
+/sito/dati/*
+!/sito/dati/confini.json
+!/sito/dati/dirette.json
+!/sito/dati/paesi.json
+!/sito/dati/relitti.json

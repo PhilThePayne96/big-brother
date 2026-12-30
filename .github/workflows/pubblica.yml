@@ -1,0 +1,24 @@
+name: Aggiorna e pubblica
+on:
+  push: {branches: [main]}
+  schedule: [{cron: '23 * * * *'}]
+  workflow_dispatch:
+permissions: {contents: read, pages: write, id-token: write}
+concurrency: {group: pages, cancel-in-progress: false}
+jobs:
+  pubblica:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: {name: github-pages, url: '${{ steps.sito.outputs.page_url }}'}
+    steps:
+      - uses: actions/checkout@v7
+      - id: pagine
+        uses: actions/configure-pages@v6
+      - run: python3 strumenti/prova-dati.py
+      # prima si riprendono i dati già online: se una fonte cade resta l'ultimo buono, con la sua data
+      - run: python3 strumenti/raccogli.py
+        env: {MAPPA_ONLINE: '${{ steps.pagine.outputs.base_url }}'}
+      - uses: actions/upload-pages-artifact@v5
+        with: {path: sito}
+      - id: sito
+        uses: actions/deploy-pages@v5

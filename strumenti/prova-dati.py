@@ -1,0 +1,36 @@
+"""Prove della raccolta con dati finti e rotti, in una cartella temporanea. Uso: python prova-dati.py"""
+import json, os, sys, tempfile
+from pathlib import Path
+T = tempfile.TemporaryDirectory(); os.environ['MAPPA_DATI'] = T.name
+sys.path.insert(0, str(Path(__file__).parent)); import raccogli as r
+ko = 0
+def ok(n, v):
+    global ko; ko += not v; print('ok    ' if v else 'ERRORE', n)
+def rompe(f, *a):
+    try: f(*a); return False
+    except Exception: return True
+T0 = 'latitude,longitude,confidence,frp,acq_date,acq_time\n'
+d = r.incendi(T0 + '1.00049,2,nominal,3.6,2026-12-31,2350\n1,2,low,9,2026-12-31,2350\n-5,-60,high,10,2027-01-01,0005\n-5,-60,high,12,2027-01-01,0005\n7,7,high,5,2026-12-30,2359\n')
+ok('incendi: via bassa affidabilità, doppioni e oltre 24 ore', d['dati'] == [[2.0, 1.0, 4, 1425], [-60.0, -5.0, 12, 1440]] and d['base'] == '2026-12-31T00:05:00Z')
+ok('incendi: file vuoto', rompe(r.incendi, T0)); ok('incendi: pagina di errore al posto del CSV', rompe(r.incendi, '<html>errore</html>\n<p>'))
+ok('incendi: coordinata impossibile', rompe(r.incendi, T0 + '95,2,high,3,2026-12-31,1\n'))
+g = lambda tipo, corr='true': f'''<item><link>http://www.gdacs.org/x</link><g:eventtype>{tipo}</g:eventtype><g:iscurrent>{corr}</g:iscurrent><g:alertlevel>Red</g:alertlevel><g:country>X</g:country><g:eventname/><g:fromdate>Wed, 30 Dec 2026 13:08:41 GMT</g:fromdate><g:todate>Wed, 30 Dec 2026 13:08:41 GMT</g:todate><p:Point><p:lat>-1.5</p:lat><p:long>30</p:long></p:Point></item>'''
+x = lambda s: f'<rss xmlns:g="http://www.gdacs.org" xmlns:p="http://www.w3.org/2003/01/geo/wgs84_pos#"><channel>{s}</channel></rss>'
+d = r.disastri(x(g('TC') + g('EQ') + g('WF') + g('FL', 'false')))['dati']
+ok('disastri: solo quelli in corso, senza terremoti e incendi', [(v['tipo'], v['lon'], v['lat'], v['dal']) for v in d] == [('TC', 30.0, -1.5, '2026-12-30')])
+ok('disastri: elenco vuoto', rompe(r.disastri, x('')))
+m = lambda cat: f'''<feed xmlns="http://www.w3.org/2005/Atom" xmlns:geo="http://www.w3.org/2003/01/geo/wgs84_pos#"><entry><title> A </title><updated>2026-12-30T00:00:00Z</updated><geo:lat>1</geo:lat><geo:long>2</geo:long><summary><div><b>{cat}</b> Warning <b>Preliminary Magnitude: </b>8.1(Mwp)</div></summary><link title="Bulletin" href=" https://x "/></entry></feed>'''
+d = r.maremoti([m('Category:')] * 2)['dati']; ok('maremoti: categoria e magnitudo, doppioni uniti', len(d) == 1 and d[0]['categoria'] == 'Warning' and d[0]['magnitudo'] == '8.1' and d[0]['url'] == 'https://x')
+ok('maremoti: categoria assente', rompe(r.maremoti, [m('')]))
+ok('iceberg: data americana', r.iceberg('Iceberg,Latitude,Longitude,Area (sqKM),Last Update\nA1,-60,-20,254.38,12/24/2026\n')['dati'][0] == {'lon': -20.0, 'lat': -60.0, 'nome': 'A1', 'km2': 254, 'data': '2026-12-24'})
+w = lambda p: {'s': {'value': 'http://www.wikidata.org/entity/Q1'}, 'p': {'value': p}, 'e': {'value': 'N'}}
+ok('relitti: posizione sconosciuta scartata', r.relitti(json.dumps({'results': {'bindings': [w('Point(1.5 2)'), w('http://genid/1')]}}))['dati'] == [[1.5, 2.0, 'N', 'Q1']])
+def rotta(): raise OSError('fonte giù')
+f = Path(T.name) / 'iceberg.json'; r.salva('iceberg', {'aggiornato': 'prima', 'dati': [1]}); prima = f.read_bytes()
+r.FONTI['iceberg'] = (rotta, 5); ok('fonte giù: resta il file di prima', not r.aggiorna('iceberg') and f.read_bytes() == prima)
+r.FONTI['iceberg'] = (lambda: {'dati': [1]}, 5); ok('risultato troppo piccolo: resta il file di prima', not r.aggiorna('iceberg') and f.read_bytes() == prima)
+online = json.dumps({'aggiornato': '2026-12-30T10:00:00Z', 'dati': [1] * 6}); r.leggi = lambda u, *a: online.encode(); r.riprendi('https://x/', 'iceberg')
+ok('riprende il file online', json.loads(f.read_text('utf-8'))['aggiornato'] == '2026-12-30T10:00:00Z'); prima = f.read_bytes()
+r.leggi = lambda u, *a: b'<html>404</html>'; r.riprendi('https://x', 'iceberg'); ok('file online rovinato: non lo prende', f.read_bytes() == prima)
+ok('nessun file provvisorio rimasto', not list(Path(T.name).glob('*.tmp')))
+print('TUTTO OK' if not ko else f'{ko} ERRORI'); sys.exit(bool(ko))
