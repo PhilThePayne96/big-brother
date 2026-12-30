@@ -36,6 +36,44 @@ def incendi(testo=None):
         k = (*coord(r['longitude'], r['latitude']), int((x - base).total_seconds() // 60)); punti[k] = max(punti.get(k, 0), round(float(r['frp'])))
     return {'base': base.strftime('%Y-%m-%dT%H:%M:%SZ'), 'dati': [[lon, lat, mw, m] for (lon, lat, m), mw in punti.items()]}
 
+def semplice(p, tol=.02):
+    """Douglas-Peucker: toglie i punti che spostano la linea meno di tol gradi."""
+    if len(p) < 3: return p
+    tieni, pila = {0, len(p) - 1}, [(0, len(p) - 1)]
+    while pila:
+        a, b = pila.pop(); (x0, y0), (x1, y1) = p[a], p[b]; dx, dy = x1 - x0, y1 - y0; q = dx * dx + dy * dy; m, k = tol, None
+        for i in range(a + 1, b):
+            x, y = p[i]; t = max(0, min(1, ((x - x0) * dx + (y - y0) * dy) / q)) if q else 0
+            d = ((x - x0 - t * dx) ** 2 + (y - y0 - t * dy) ** 2) ** .5
+            if d > m: m, k = d, i
+        if k: tieni.add(k); pila += [(a, k), (k, b)]
+    return [p[i] for i in sorted(tieni)]
+
+def punto(q, cifre):
+    """Come coord, ma un'area a cavallo del meridiano 180 può proseguire oltre: la mappa lo capisce."""
+    lon, lat = round(float(q[0]), cifre), round(float(q[1]), cifre)
+    if not (-360 <= lon <= 360 and -90 <= lat <= 90): raise ValueError(f'coordinate impossibili: {lon} {lat}')
+    return lon, lat
+
+def area(testo):
+    """[classe, 'P' o 'L', coordinate]. Cicloni: le tre fasce di vento e la rotta, senza le sagome ora per ora."""
+    out = []
+    for f in json.loads(testo)['features']:
+        g, p = f['geometry'], f['properties']; c = p.get('Class') or ''; vento = 'km/h' in (p.get('polygonlabel') or '')
+        if g['type'] == 'LineString' and c.startswith('Line_'): out.append(['rotta', 'L', semplice([punto(q, 2) for q in g['coordinates']])]); continue
+        if g['type'] not in ('Polygon', 'MultiPolygon') or not (c in ('Poly_Affected', 'Poly_area') or (vento and c in ('Poly_Green', 'Poly_Orange', 'Poly_Red'))): continue
+        for poli in g['coordinates'] if g['type'] == 'MultiPolygon' else [g['coordinates']]:
+            # precisione secondo la grandezza: con 2 km fissi sparivano le alluvioni di pochi isolati
+            largo = max(max(q[i] for q in poli[0]) - min(q[i] for q in poli[0]) for i in (0, 1)); tol = min(.02, largo / 80)
+            anelli = [semplice([punto(q, 2 if largo > 2 else 4) for q in a], tol) for a in poli]
+            if anelli and len(anelli[0]) > 3: out.append([c.removeprefix('Poly_'), 'P', [a for a in anelli if len(a) > 3]])
+    return sorted(out, key=lambda x: ['Affected', 'area', 'Green', 'Orange', 'Red', 'rotta'].index(x[0]))
+
+def metti_area(v):
+    """Un'area che non si legge non blocca il resto: la mappa scrive che non è disponibile."""
+    try: v['area'] = area(leggi(f"https://www.gdacs.org/gdacsapi/api/polygons/getgeometry?eventtype={v['tipo']}&eventid={v['id'][0]}&episodeid={v['id'][1]}", 20))
+    except Exception as e: print(f"area non letta {v['tipo']} {v['id']}: {type(e).__name__} {e}"[:150])
+
 def disastri(testo=None):
     """Alluvioni, cicloni, siccità, vulcani in corso. Terremoti e incendi hanno già il loro livello."""
     g = '{http://www.gdacs.org}'; geo = '{http://www.w3.org/2003/01/geo/wgs84_pos#}'; out = []
@@ -47,7 +85,10 @@ def disastri(testo=None):
         if tipo in ('EQ', 'WF') or v.findtext(g + 'iscurrent') != 'true': continue
         lon, lat = coord(v.findtext(f'{geo}Point/{geo}long'), v.findtext(f'{geo}Point/{geo}lat'))
         out.append({'lon': lon, 'lat': lat, 'tipo': tipo, 'livello': v.findtext(g + 'alertlevel'), 'paese': v.findtext(g + 'country') or '', 'nome': v.findtext(g + 'eventname') or '',
-                    'dal': data(v, 'fromdate'), 'al': data(v, 'todate'), 'url': (v.findtext('link') or '').replace('http://', 'https://')})
+                    'dal': data(v, 'fromdate'), 'al': data(v, 'todate'), 'url': (v.findtext('link') or '').replace('http://', 'https://'), 'id': [v.findtext(g + 'eventid'), v.findtext(g + 'episodeid')]})
+    if not testo:
+        with ThreadPoolExecutor(4) as p: list(p.map(metti_area, out))
+    for v in out: del v['id']
     return {'dati': out}
 
 def maremoti(testi=None):

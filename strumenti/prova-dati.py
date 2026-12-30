@@ -19,6 +19,12 @@ x = lambda s: f'<rss xmlns:g="http://www.gdacs.org" xmlns:p="http://www.w3.org/2
 d = r.disastri(x(g('TC') + g('EQ') + g('WF') + g('FL', 'false')))['dati']
 ok('disastri: solo quelli in corso, senza terremoti e incendi', [(v['tipo'], v['lon'], v['lat'], v['dal']) for v in d] == [('TC', 30.0, -1.5, '2026-12-30')])
 ok('disastri: elenco vuoto', rompe(r.disastri, x('')))
+q = lambda c, lab, t='Polygon', k=None: {'geometry': {'type': t, 'coordinates': k or [[[0, 0], [1, .001], [2, 0], [2, 2], [0, 2], [0, 0]]]}, 'properties': {'Class': c, 'polygonlabel': lab}}
+d = r.area(json.dumps({'features': [q('Point_Centroid', 'Centroid', 'Point', [0, 0]), q('Poly_Red', '120 km/h'), q('Poly_Green', '60 km/h'), q('Poly_Green', '03/11 06:00'), q('Line_Line_0', 'HU', 'LineString', [[0, 0], [5, 5]]), q('Poly_Global', 'Global area'), q('Poly_Affected', 'Affected area')]}))
+ok('aree: classi giuste, in ordine, linee semplificate', [(a, b) for a, b, _ in d] == [('Affected', 'P'), ('Green', 'P'), ('Red', 'P'), ('rotta', 'L')] and d[0][2] == [[(0, 0), (2, 0), (2, 2), (0, 2), (0, 0)]])
+d = r.area(json.dumps({'features': [q('Poly_Affected', '', 'MultiPolygon', [[[[151.77, -32.92], [151.78, -32.92], [151.78, -32.93], [151.77, -32.92]]]])]})); ok('aree: anche quelle di pochi isolati', len(d) == 1 and len(d[0][2][0]) == 4)
+d = r.area(json.dumps({'features': [q('Poly_Affected', '', 'Polygon', [[[179, 0], [181, 0], [181, 1], [179, 0]]])]})); ok('aree: a cavallo del meridiano 180', d[0][2][0][1] == (181, 0))
+v = {'tipo': 'FL', 'id': ['1', '1']}; vero = r.leggi; r.leggi = lambda *a: b'<html>'; r.metti_area(v); r.leggi = vero; ok('area rotta: il disastro resta', 'area' not in v and v['tipo'] == 'FL')
 m = lambda cat: f'''<feed xmlns="http://www.w3.org/2005/Atom" xmlns:geo="http://www.w3.org/2003/01/geo/wgs84_pos#"><entry><title> A </title><updated>2026-12-30T00:00:00Z</updated><geo:lat>1</geo:lat><geo:long>2</geo:long><summary><div><b>{cat}</b> Warning <b>Preliminary Magnitude: </b>8.1(Mwp)</div></summary><link title="Bulletin" href=" https://x "/></entry></feed>'''
 d = r.maremoti([m('Category:')] * 2)['dati']; ok('maremoti: categoria e magnitudo, doppioni uniti', len(d) == 1 and d[0]['categoria'] == 'Warning' and d[0]['magnitudo'] == '8.1' and d[0]['url'] == 'https://x')
 ok('maremoti: categoria assente', rompe(r.maremoti, [m('')]))

@@ -6,6 +6,8 @@
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
 <link rel="stylesheet" href="stile.css">
 <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js" integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin="anonymous" defer></script>
+<script src="aspetto.js" defer></script>
+<script src="animali.js" defer></script>
 <script src="mappa.js" defer></script>
 </head><body>
 <div id="mappa"></div>
@@ -14,7 +16,7 @@
 <h1>BIG BROTHER</h1><small id="nota">Clicca un punto o un paese</small>
 <div id="livelli"></div>
 <h2>Vai a</h2><div class="riga" id="vai"></div>
-<h2>Vista</h2><div class="riga"><button id="sat" aria-pressed="true">Satellite</button><button id="gira" aria-pressed="false">Ruota</button></div>
+<h2>Vista</h2><div class="riga"><button id="sat" aria-pressed="true">Satellite</button><button id="tre" aria-pressed="false">Rilievo 3D</button><button id="gira" aria-pressed="false">Ruota</button></div>
 <details><summary>Fonti e licenze</summary><ul id="crediti"></ul></details>
 </nav>
 <aside class="box" id="scheda" aria-label="Scheda del paese" hidden><button id="chiudi" aria-label="Chiudi">✕</button><div id="corpo"></div></aside>

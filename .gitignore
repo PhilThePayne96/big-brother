@@ -12,6 +12,8 @@
 !/sito/index.html
 !/sito/stile.css
 !/sito/mappa.js
+!/sito/aspetto.js
+!/sito/animali.js
 !/sito/dati/
 /sito/dati/*
 !/sito/dati/confini.json
