@@ -7,7 +7,7 @@ permissions: {contents: read, pages: write, id-token: write}
 concurrency: {group: pages, cancel-in-progress: false}
 jobs:
   pubblica:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: {name: github-pages, url: '${{ steps.sito.outputs.page_url }}'}
     steps:
