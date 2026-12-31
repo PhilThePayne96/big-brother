@@ -9,7 +9,7 @@ jobs:
   pubblica:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    environment: {name: github-pages, url: '${{ steps.sito.outputs.page_url }}'}
+    environment: {name: github-pages, url: '${{ steps.sito.outputs.page_url || steps.sito2.outputs.page_url }}'}
     steps:
       - uses: actions/checkout@v7
       - id: pagine
@@ -20,5 +20,12 @@ jobs:
         env: {MAPPA_ONLINE: '${{ steps.pagine.outputs.base_url }}'}
       - uses: actions/upload-pages-artifact@v5
         with: {path: sito}
+      # a volte GitHub cerca il pacchetto prima che sia visibile ("Found 0 artifact(s)", due volte il 31/12/2026): si riprova una volta
       - id: sito
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+      - if: steps.sito.outcome == 'failure'
+        run: sleep 20
+      - id: sito2
+        if: steps.sito.outcome == 'failure'
         uses: actions/deploy-pages@v5
