@@ -31,6 +31,10 @@ m = lambda cat: f'''<feed xmlns="http://www.w3.org/2005/Atom" xmlns:geo="http://
 d = r.maremoti([m('Category:')] * 2)['dati']; ok('maremoti: categoria e magnitudo, doppioni uniti', len(d) == 1 and d[0]['categoria'] == 'Warning' and d[0]['magnitudo'] == '8.1' and d[0]['url'] == 'https://x')
 ok('maremoti: categoria assente', rompe(r.maremoti, [m('')]))
 ok('iceberg: data americana', r.iceberg('Iceberg,Latitude,Longitude,Area (sqKM),Last Update\nA1,-60,-20,254.38,12/24/2026\n')['dati'][0] == {'lon': -20.0, 'lat': -60.0, 'nome': 'A1', 'km2': 254, 'data': '2026-12-24'})
+e = lambda *g, s=1: {'title': 'V', 'sources': [{'url': 'https://v'}] * s, 'geometry': [{'type': t, 'date': d, 'coordinates': c} for t, d, c in g]}
+d = r.eruzioni(json.dumps({'events': [e(('Point', 'A', [1, 2]), ('Point', 'B', [3, 4])), e(('Polygon', 'A', [[[0, 0]]])), e(('Point', 'C', [5, 6]), s=0)]}))['dati']
+ok('eruzioni: ultima posizione, senza punto fuori, senza fonte resta', [(v['lon'], v['lat'], v['t'], v['url']) for v in d] == [(3.0, 4.0, 'B', 'https://v'), (5.0, 6.0, 'C', '')])
+ok('eruzioni: pagina di errore', rompe(r.eruzioni, '<html>'))
 w = lambda p: {'s': {'value': 'http://www.wikidata.org/entity/Q1'}, 'p': {'value': p}, 'e': {'value': 'N'}}
 ok('relitti: posizione sconosciuta scartata', r.relitti(json.dumps({'results': {'bindings': [w('Point(1.5 2)'), w('http://genid/1')]}}))['dati'] == [[1.5, 2.0, 'N', 'Q1']])
 b = lambda c, **n: {'c': {'value': c}, **{k: {'value': v} for k, v in n.items()}}

@@ -125,6 +125,15 @@ def iceberg(testo=None):
         out.append({'lon': lon, 'lat': lat, 'nome': r['Iceberg'], 'km2': round(float(r['Area (sqKM)'])), 'data': datetime.strptime(r['Last Update'], '%m/%d/%Y').strftime('%Y-%m-%d')})
     return {'dati': out}
 
+def eruzioni(testo=None):
+    """Vulcani segnalati in attività negli ultimi 60 giorni. Il browser potrebbe leggerli da sé, ma a volte la NASA non risponde per ore."""
+    out = []
+    for e in json.loads(testo or leggi('https://eonet.gsfc.nasa.gov/api/v3/events?status=open&category=volcanoes&days=60', 90))['events']:
+        p = [g for g in e['geometry'] if g['type'] == 'Point']
+        if not p: continue
+        lon, lat = coord(*p[-1]['coordinates'][:2]); out.append({'lon': lon, 'lat': lat, 'nome': e['title'], 't': p[-1]['date'], 'url': next((s['url'] for s in e.get('sources') or []), '')})
+    return {'dati': out}
+
 def relitti(testo=None):
     """[lon, lat, nome, codice Wikidata]. Nome in italiano, poi inglese, poi una lingua qualsiasi."""
     q = '''SELECT ?s (SAMPLE(?c) AS ?p) (SAMPLE(?li) AS ?i) (SAMPLE(?le) AS ?e) (SAMPLE(?la) AS ?a) WHERE{?s wdt:P31 wd:Q852190;wdt:P625 ?c.
@@ -150,7 +159,7 @@ def porti(testo=None):
     return {'dati': dict(sorted(out.items()))}
 
 # nome: (funzione, minimo di voci sotto il quale il risultato è anomalo)
-FONTI = {'incendi': (incendi, 5000), 'disastri': (disastri, 1), 'maremoti': (maremoti, 1), 'iceberg': (iceberg, 5), 'relitti': (relitti, 25000), 'porti': (porti, 30000)}
+FONTI = {'incendi': (incendi, 5000), 'disastri': (disastri, 1), 'maremoti': (maremoti, 1), 'iceberg': (iceberg, 5), 'eruzioni': (eruzioni, 1), 'relitti': (relitti, 25000), 'porti': (porti, 30000)}
 UNA_VOLTA = ('relitti', 'porti')  # solo se chiesti o se manca il file
 
 def salva(nome, o):
