@@ -16,6 +16,7 @@
 !/sito/animali.js
 !/sito/meteo.js
 !/sito/effetti.js
+!/sito/aerei.js
 !/sito/dati/
 /sito/dati/*
 !/sito/dati/confini.json
@@ -23,3 +24,4 @@
 !/sito/dati/paesi.json
 !/sito/dati/relitti.json
 !/sito/dati/porti.json
+!/sito/dati/voli.json

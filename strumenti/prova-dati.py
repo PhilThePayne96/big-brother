@@ -35,6 +35,10 @@ e = lambda *g, s=1: {'title': 'V', 'sources': [{'url': 'https://v'}] * s, 'geome
 d = r.eruzioni(json.dumps({'events': [e(('Point', 'A', [1, 2]), ('Point', 'B', [3, 4])), e(('Polygon', 'A', [[[0, 0]]])), e(('Point', 'C', [5, 6]), s=0)]}))['dati']
 ok('eruzioni: ultima posizione, senza punto fuori, senza fonte resta', [(v['lon'], v['lat'], v['t'], v['url']) for v in d] == [(3.0, 4.0, 'B', 'https://v'), (5.0, 6.0, 'C', '')])
 ok('eruzioni: pagina di errore', rompe(r.eruzioni, '<html>'))
+T3 = {'aeroporti': 'icao_code,type,longitude_deg,latitude_deg,iso_country,iata_code,name,municipality\nLIMC,large_airport,8.72,45.63,IT,MXP,Milan Malpensa,Ferno (VA)\nLFSB,large_airport,7.5,47.6,FR,BSL,EuroAirport,Bale\nXXXX,closed,1,1,IT,,Chiuso,X\n12AB,small_airport,1,1,US,,Codice strano,X\n', 'citta': json.dumps({'results': {'bindings': [{'c': {'value': a}, 'i': {'value': i}} for a, i in (('LIMC', 'Milano'), ('LIMC', 'Varese'), ('LFSB', 'Mulhouse'), ('LFSB', 'Basilea'))]}}), 'compagnie': 'Code,Name,ICAO\n', 'blocchi': 'Start,Finish,CountryISO2\n', 'modelli': []}
+ok('voli: tabelle troppo corte non passano', rompe(r.voli, T3)); lettere = [a + b + c for a in 'ABCDEFGHIJKLMNOPQRST' for b in 'ABCDEFGHIJKLMNOPQRST' for c in 'ABCDEFGHIJ']
+T3.update(compagnie='Code,Name,ICAO\n' + ''.join(f'x,N,{k}\n' for k in lettere), blocchi='Start,Finish,CountryISO2\n000000,FFFFFF,ZZ\n' + '300000,33FFFF,IT\n' * 200, modelli=['ICAO,Manufacturer,Model,IsActive\n' + ''.join(f'{k},A,B,1\n' for k in lettere) + 'ZZZ,Vecchio,V,0\n']); d = r.voli(T3)
+ok('voli: città servita nel nome, dubbio al comune, chiusi e codici strani fuori', {k: v[2] for k, v in d['dati'].items()} == {'LIMC': 'Milano', 'LFSB': 'Bale'} and 'ZZZ' not in d['modelli'] and d['blocchi'][0] == [0x300000, 0x33FFFF, 'IT'] and len(d['blocchi']) == 200)
 w = lambda p: {'s': {'value': 'http://www.wikidata.org/entity/Q1'}, 'p': {'value': p}, 'e': {'value': 'N'}}
 ok('relitti: posizione sconosciuta scartata', r.relitti(json.dumps({'results': {'bindings': [w('Point(1.5 2)'), w('http://genid/1')]}}))['dati'] == [[1.5, 2.0, 'N', 'Q1']])
 b = lambda c, **n: {'c': {'value': c}, **{k: {'value': v} for k, v in n.items()}}

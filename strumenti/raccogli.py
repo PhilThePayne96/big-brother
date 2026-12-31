@@ -1,5 +1,5 @@
 """Scarica le fonti che il browser non può leggere e le riduce in sito/dati/*.json.
-Uso: python raccogli.py [nomi]   (senza nomi: tutte le fonti a cadenza; "relitti" e "porti" solo se chiesti o se manca il file)
+Uso: python raccogli.py [nomi]   (senza nomi: tutte le fonti a cadenza; "relitti", "porti" e "voli" solo se chiesti o se manca il file)
 Con MAPPA_ONLINE=indirizzo del sito, prima riprende i file già pubblicati.
 Se una fonte non risponde o dà un risultato anomalo resta il file di prima, con la sua data. Solo libreria standard."""
 import csv, io, json, math, os, re, sys, time, urllib.parse, urllib.request
@@ -158,9 +158,37 @@ def porti(testo=None):
     out.setdefault('CNSHA', 'Shanghai')  # Wikidata lo dà solo all'aeroporto
     return {'dati': dict(sorted(out.items()))}
 
+def voli(testi=None):
+    """Tabelle per leggere gli aerei: aeroporti, compagnie, modelli, paese dal codice dell'aereo.
+    Aeroporti da OurAirports (pubblico dominio); compagnie, modelli e codici da standing-data (CC0); città servita in italiano da Wikidata (CC0), perché Malpensa sta a Ferno ma serve Milano."""
+    if not testi:
+        sd = 'https://raw.githubusercontent.com/vradarserver/standing-data/main/'; q = '''SELECT ?c ?i WHERE{?a wdt:P239 ?c; wdt:P931 ?s. ?s rdfs:label ?i FILTER(LANG(?i)="it")}'''
+        with ThreadPoolExecutor(4) as p: modelli = list(p.map(lambda l: leggi(f'{sd}model-type/schema-01/{l}.csv').decode('utf-8-sig'), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'))
+        testi = {'aeroporti': leggi('https://davidmegginson.github.io/ourairports-data/airports.csv').decode(), 'compagnie': leggi(sd + 'airlines/schema-01/airlines.csv').decode('utf-8-sig'), 'blocchi': leggi(sd + 'code-blocks/schema-01/code-blocks.csv').decode('utf-8-sig'),
+                 'modelli': modelli, 'citta': leggi('https://query.wikidata.org/sparql?format=json&query=' + urllib.parse.quote(q), 90).decode()}
+    righe = lambda s: csv.DictReader(io.StringIO(s)); citta = {}
+    for r in json.loads(testi['citta'])['results']['bindings']:
+        k, n = r['c']['value'], r['i']['value']; citta.setdefault(k, set()).add(n)
+    aeroporti = {}
+    for r in righe(testi['aeroporti']):
+        k = r['icao_code']
+        if not re.fullmatch('[A-Z]{4}', k) or r['type'] in ('closed', 'heliport'): continue
+        lon, lat = coord(r['longitude_deg'], r['latitude_deg'], 2); c = citta.get(k, ()); paese = r['iso_country']
+        # più città servite: quella che compare nel nome dell'aeroporto (Milan Malpensa, Milano), se no il comune della fonte senza la provincia
+        nel_nome = [x for x in c if len(x) > 3 and x[:5].lower() in r['name'].lower()]; scelta = next(iter(c)) if len(c) == 1 else nel_nome[0] if len(nel_nome) == 1 else re.sub(r' \([A-Z]{2}\)$', '', r['municipality'])
+        aeroporti[k] = [r['iata_code'], r['name'], scelta, paese, lat, lon]
+    modelli = {}
+    for s in testi['modelli']:
+        for r in righe(s):
+            if r['IsActive'] == '1': modelli.setdefault(r['ICAO'], f"{r['Manufacturer']} {r['Model']}".strip())
+    compagnie = {r['ICAO']: r['Name'] for r in righe(testi['compagnie']) if re.fullmatch('[A-Z]{3}', r['ICAO'] or '')}
+    blocchi = sorted([int(r['Start'], 16), int(r['Finish'], 16), r['CountryISO2']] for r in righe(testi['blocchi']) if r['CountryISO2'] != 'ZZ')
+    if len(modelli) < 1500 or len(compagnie) < 3000 or len(blocchi) < 150: raise ValueError(f'tabelle troppo corte: {len(modelli)} {len(compagnie)} {len(blocchi)}')
+    return {'modelli': modelli, 'compagnie': compagnie, 'blocchi': blocchi, 'dati': aeroporti}
+
 # nome: (funzione, minimo di voci sotto il quale il risultato è anomalo)
-FONTI = {'incendi': (incendi, 5000), 'disastri': (disastri, 1), 'maremoti': (maremoti, 1), 'iceberg': (iceberg, 5), 'eruzioni': (eruzioni, 1), 'relitti': (relitti, 25000), 'porti': (porti, 30000)}
-UNA_VOLTA = ('relitti', 'porti')  # solo se chiesti o se manca il file
+FONTI = {'incendi': (incendi, 5000), 'disastri': (disastri, 1), 'maremoti': (maremoti, 1), 'iceberg': (iceberg, 5), 'eruzioni': (eruzioni, 1), 'relitti': (relitti, 25000), 'porti': (porti, 30000), 'voli': (voli, 7000)}
+UNA_VOLTA = ('relitti', 'porti', 'voli')  # solo se chiesti o se manca il file
 
 def salva(nome, o):
     DATI.mkdir(parents=True, exist_ok=True); f = DATI / f'{nome}.json'; p = f.with_suffix('.tmp')

@@ -71,6 +71,8 @@ const VOCI = [
    return 'ore ' + new Date(p.time * 1000).toLocaleTimeString('it-IT', {timeStyle: 'short'}); }},
  {k: 'dirEventi', g: 'Eventi naturali', n: 'Dirette video', c: '#ff4fa3', on: 1, r: 6, i: 'video', s: perNome, carica: () => diretta('Eventi naturali'), h: vediDiretta},
 
+ ...(PASSAGGIO ? [VOCE_AEREI] : []),
+
  {k: 'navi', g: 'Mare', n: 'Navi', c: '#38d6ff', on: 1, i: 'cargo', tipi: [...NAVI.map(t => [t[0], t[1], t[4]]), ['Altro', ALTRE, 'nave'], ['Direzione ignota', ALTRE, 'fermo']],
   t: p => p.name || 'Nave senza nome', s: p => [p.flag ? [p.flag] : [], 'non indicata', 'Bandiera: '],
   monta: async () => { if (!map.getSource('navi')) { await json('https://ais.openwaters.io/v1/vessels/tiles.json');
@@ -113,6 +115,7 @@ const VOCI = [
 
 const CREDITI = [['https://earthquake.usgs.gov/', 'Terremoti e aree di scossa (ShakeMap): U.S. Geological Survey'], ['https://volcano.si.edu/', 'Tutti i vulcani: Global Volcanism Program, Smithsonian Institution, dal servizio USGS, uso non commerciale'], ['https://firms.modaps.eosdis.nasa.gov/', 'Punti caldi: NASA FIRMS'], ['https://eonet.gsfc.nasa.gov/', 'Vulcani in attività: NASA EONET'], ['https://www.gdacs.org/', 'Disastri: GDACS'], ['https://www.tsunami.gov/', 'Maremoti: NOAA'], ['https://open-meteo.com/', 'Pioggia, neve e onde: Weather data by Open-Meteo.com, CC BY 4.0, rielaborati in colori ed effetti'], ['https://www.nco.ncep.noaa.gov/pmb/products/gfs/', 'Modello della pioggia e della neve: NOAA NCEP GFS'], ['https://www.ecmwf.int/en/forecasts/datasets/open-data', 'Modello delle onde: ECMWF WAM, CC BY 4.0'], ['https://github.com/open-meteo/typescript-omfiles', 'Lettore dei file di Open-Meteo: @openmeteo/file-reader, GPL 2.0'], ['https://www.rainviewer.com/', 'Weather data by RainViewer'],
  ['https://openwaters.io/ais/faq/license/', 'Navi: Open Waters AIS'], ['https://www.aishub.net', 'Data: AISHub contributors'], ['https://www.barentswatch.no/', 'Data delivered by BarentsWatch, NLOD 2.0'], ['https://www.digitraffic.fi/', 'Source: Fintraffic / digitraffic.fi, CC BY 4.0'], ['https://usicecenter.gov/', 'Iceberg: US National Ice Center'], ['https://www.ocean-ops.org/', 'Boe e strumenti: OceanOPS, uso non commerciale'], ['https://www.ioc-sealevelmonitoring.org/', 'Mareografi: IOC UNESCO e VLIZ, uso non commerciale'], ['https://www.wikidata.org/', 'Relitti e nomi dei porti: Wikidata, CC0'],
+ ...(PASSAGGIO ? [['https://flyitalyadsb.com/', 'Aerei: Flight data: FlyItalyADSB (flyitalyadsb.com), CC BY-SA 4.0'], ['https://ourairports.com/data/', 'Aeroporti: OurAirports, pubblico dominio'], ['https://github.com/vradarserver/standing-data', 'Compagnie, modelli e paesi degli aerei: Virtual Radar Server, CC0']] : []),
  ['https://www.inaturalist.org/', 'Animali: iNaturalist, licenza scritta sotto ogni foto'], ['https://www.orcasound.net/', 'Idrofoni: Orcasound, CC BY-NC-SA 4.0'], ['https://cloudless.eox.at/', 'Satellite: EOxCloudless by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2020), CC BY-NC-SA 4.0'], ['https://openfreemap.org/', 'Mappa: OpenFreeMap, © OpenMapTiles, dati OpenStreetMap'], ['https://www.naturalearthdata.com/', 'Confini: Natural Earth'], ['https://flagcdn.com/', 'Bandiere: Flagpedia'], ['https://game-icons.net/', 'Icone di animali: Lorc, Delapouite e altri di game-icons.net, CC BY 3.0, ricolorate'], ['https://pictogrammers.com/library/mdi/', 'Icone di animali: Material Design Icons, Apache 2.0'], ['https://phosphoricons.com/', 'Icona degli insetti: Phosphor, MIT'], ['https://github.com/tilezen/joerd/blob/master/docs/attribution.md', 'Rilievo: Mapzen Terrain Tiles, con dati USGS (3DEP, SRTM, GMTED2010), NOAA ETOPO1, EU-DEM Copernicus, ArcticDEM (DigitalGlobe, NSF), © Commonwealth of Australia (Geoscience Australia) 2017, © offene Daten Österreichs, Open Government Licence Canada, INEGI 2016, Land Information New Zealand 2011, © Kartverket, © Environment Agency 2015']];
 $('#crediti').innerHTML = CREDITI.map(([u, t]) => `<li>${link(u, t)}</li>`).join('');
 
@@ -145,7 +148,7 @@ async function accendi(v) {
  s.corre = false; mostra(v, s.on); if (s.ancora) { s.ancora = false; accendi(v); }
 }
 // i punti fitti sotto, quelli rari sopra e cliccabili
-const ORDINE = ['meteo', 'mare', 'relitti', 'navi', 'incendi', 'vulcani', 'strumenti', 'mareografi', 'foto', 'terremoti', 'disastri', 'iceberg', 'eruzioni', 'maremoti', 'idrofoni', 'dirEventi', 'dirMare', 'dirAnimali'];
+const ORDINE = ['meteo', 'mare', 'relitti', 'navi', 'incendi', 'vulcani', 'strumenti', 'mareografi', 'foto', 'aerei', 'terremoti', 'disastri', 'iceberg', 'eruzioni', 'maremoti', 'idrofoni', 'dirEventi', 'dirMare', 'dirAnimali'];
 const SFONDI = ['meteo-area', 'mare-area']; // colori del tempo e del mare: sotto i nomi
 function ordina() { const s = ORDINE.map(k => strati({k})), area = k => /-area/.test(k); s.flat().filter(k => area(k) && !SFONDI.includes(k)).forEach(k => map.moveLayer(k)); s.forEach(g => g.filter(k => !area(k)).forEach(k => map.moveLayer(k))); }
 
@@ -155,7 +158,7 @@ VOCI.forEach(v => {
  stato[v.k] = {on: !!v.on}; const l = document.createElement('label');
  l.innerHTML = `<input type="checkbox" id="v-${v.k}" ${v.on ? 'checked' : ''}>${figura(v.i || 'fermo', v.c)}<span>${esc(v.n)}</span><b id="n-${v.k}"></b>`; $('#livelli').append(l);
  if (v.tipi) $('#livelli').insertAdjacentHTML('beforeend', `<div class="tipi">${v.tipi.map(([n, c, i]) => `<span>${figura(i, c)}${esc(n)}</span>`).join('')}${v.scala ? '<div class="scala"></div><div><span>Scossa lieve</span><span>estrema</span></div>' : ''}</div>`);
- l.querySelector('input').onchange = e => { const s = stato[v.k]; s.on = e.target.checked; mostra(v, s.on); Effetti.nuoviDati(); if (v.k === 'navi' && !s.on) togliScia(); if (!s.on && riquadro?.voce === v.k) riquadro.remove(); if (s.on && (!s.letto || scaduta(v))) accendi(v); };
+ l.querySelector('input').onchange = e => { const s = stato[v.k]; s.on = e.target.checked; mostra(v, s.on); Effetti.nuoviDati(); if (v.k === 'navi' && !s.on) togliScia(); if (v.k === 'aerei' && !s.on) togliSciaAerei(); if (!s.on && riquadro?.voce === v.k) riquadro.remove(); if (s.on && (!s.letto || scaduta(v))) accendi(v); };
 });
 const scaduta = v => v.min && Date.now() - Math.max(stato[v.k].letto || 0, stato[v.k].prova || 0) > v.min * 6e4;
 setInterval(() => { if (!document.hidden) VOCI.forEach(v => stato[v.k].on && scaduta(v) && accendi(v)); }, 6e4);
@@ -203,7 +206,7 @@ let riquadro;
 map.on('click', e => {
  ruota(false); const strati = cliccabili(), m = matchMedia('(pointer:coarse)').matches ? 11 : 5;
  const f = strati.length && map.queryRenderedFeatures([[e.point.x - m, e.point.y - m], [e.point.x + m, e.point.y + m]], {layers: strati})[0]; riquadro?.remove();
- if (f) { const nuovo = riquadro = new maplibregl.Popup({maxWidth: '280px'}).setLngLat(e.lngLat).setHTML(scheda(f)).addTo(map); nuovo.voce = voceDi(f).k; etichetta.remove(); if (nuovo.voce === 'navi') nuovo.on('close', () => { if (riquadro === nuovo) togliScia(); }); return; }
+ if (f) { const nuovo = riquadro = new maplibregl.Popup({maxWidth: '280px'}).setLngLat(e.lngLat).setHTML(scheda(f)).addTo(map); nuovo.voce = voceDi(f).k; etichetta.remove(); if (nuovo.voce === 'navi') nuovo.on('close', () => { if (riquadro === nuovo) togliScia(); }); if (nuovo.voce === 'aerei') nuovo.on('close', () => { if (riquadro === nuovo) togliSciaAerei(); }); return; }
  const qui = meteoQui(e.lngLat); if (qui) { riquadro = new maplibregl.Popup({maxWidth: '280px'}).setLngLat(e.lngLat).setHTML(qui).addTo(map); riquadro.voce = stato.meteo.on ? 'meteo' : 'mare'; }
  const p = map.getLayer('c-fondo') && map.queryRenderedFeatures(e.point, {layers: ['c-fondo']})[0]; if (p) paese(p.properties);
 });
@@ -301,5 +304,5 @@ map.on('load', async () => {
   map.addLayer({id: 'c-fondo', type: 'fill', source: 'c', paint: {'fill-color': '#4ea1ff', 'fill-opacity': ['case', ['==', ['get', 'f'], 1], .07, 0]}}, etichette);
   map.addLayer({id: 'c-linea', type: 'line', source: 'c', paint: {'line-color': '#4a6b99', 'line-width': .6}}, etichette);
   map.addLayer({id: 'c-scelto', type: 'line', source: 'c', filter: ['==', ['get', 'c'], ''], paint: {'line-color': '#7cc4ff', 'line-width': 2.5}}); } catch (e) { console.info('fonte', 'confini', String(e)); }
- Effetti.prepara(); pronta = true; passo(); await Promise.all(VOCI.map(accendi)); document.body.dataset.pronta = 1;
+ Effetti.prepara(); pronta = true; passo(); if (PASSAGGIO) giraAerei(); await Promise.all(VOCI.map(accendi)); document.body.dataset.pronta = 1;
 });
