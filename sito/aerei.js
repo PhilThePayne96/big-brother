@@ -36,8 +36,8 @@ function disegnaAerei() {
 }
 const zonaAerei = () => { const c = map.getCenter().wrap(); return map.getZoom() < AEREI_ZOOM ? '' : `lat=${Math.round(c.lat)}&lon=${Math.round(c.lng)}`; };
 async function montaAerei() {
+ try { voli ??= await file('voli'); } catch (e) { console.info('fonte', 'voli', String(e)); } // se manca si riprova alla lettura dopo
  if (!map.getSource('aerei')) {
-  try { voli ??= await file('voli'); } catch (e) { console.info('fonte', 'voli', String(e)); }
   const im = n => ['match', ['get', 'fascia'], ...[0, 1, 2].flatMap(i => [i, ic(n, QUOTE[i][1])]), ic(n, QUOTE[3][1])], scelta = ['case', ['<', ['get', 'prua'], 0], im('fermo'), ['get', 'eli'], im('elicottero'), im('aereo')], grande = k => ['*', k, ['get', 'g']]; registraIcone(map);
   map.addSource('aerei', {type: 'geojson', data: fc([]), attribution: '<a href="https://flyitalyadsb.com">Flight data: FlyItalyADSB (flyitalyadsb.com), CC BY-SA 4.0</a>'});
   map.addLayer({id: 'aerei', type: 'symbol', source: 'aerei', minzoom: AEREI_ZOOM, layout: {'icon-image': scelta, 'icon-size': perZoom(6, grande(.42), 9, grande(.75), 13, grande(1.1)), 'icon-rotate': ['max', ['get', 'prua'], 0], 'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true}});
@@ -65,5 +65,5 @@ const passoAerei = () => Math.min(1e4, Math.max(1e3, 1.5 * 78271 * Math.cos(rad(
 // un passo solo quando si vede; lettura nuova ogni 20 secondi, o subito se ci si sposta in un'altra zona
 function giraAerei() {
  let pausa; map.on('moveend', () => { clearTimeout(pausa); pausa = setTimeout(() => stato.aerei.on && zonaAerei() !== aereiCella && accendi(VOCE_AEREI), 600); });
- setInterval(() => { if (document.hidden || !stato.aerei.on || !map.getSource('aerei') || !zonaAerei()) return; if (aerei.length && Date.now() - ultimoPasso >= passoAerei() - 50) disegnaAerei(); if (Date.now() - Math.max(stato.aerei.letto || 0, stato.aerei.prova || 0) > AEREI_OGNI && Date.now() >= aereiFermi) accendi(VOCE_AEREI); }, 1000);
+ setInterval(() => { if (document.hidden || !stato.aerei.on || !map.getSource('aerei')) return; if (zonaAerei() !== aereiCella && !map.isMoving()) return accendi(VOCE_AEREI); /* spostati mentre era spento */ if (!zonaAerei()) return; if (aerei.length && Date.now() - ultimoPasso >= passoAerei() - 50) disegnaAerei(); if (Date.now() - Math.max(stato.aerei.letto || 0, stato.aerei.prova || 0) > AEREI_OGNI && Date.now() >= aereiFermi) accendi(VOCE_AEREI); }, 1000);
 }
