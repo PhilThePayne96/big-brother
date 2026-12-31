@@ -4,8 +4,8 @@
 const OM = 'https://openmeteo.s3.amazonaws.com/data_spatial/', campi = {}, TELEFONO = innerWidth < 700 || matchMedia('(pointer:coarse)').matches;
 // il lettore dei file chiede tanti pezzi piccoli in fila: qui diventano pochi blocchi grandi (passo 0 = tutto il file)
 class Blocchi {
- constructor(url, passo) { this.url = url; this.passo = passo; this.pezzi = new Map(); }
- async chiedi(opzioni) { const r = await fetch(this.url, {...opzioni, signal: AbortSignal.timeout(45000)}); if (!r.ok) throw Error('HTTP ' + r.status); return r; }
+ constructor(url, passo) { this.fine = Date.now() + 9e4; /* un minuto e mezzo per tutto il file, non per ogni pezzo: se la fonte è lentissima si dice che non risponde */ this.url = url; this.passo = passo; this.pezzi = new Map(); }
+ async chiedi(opzioni) { const r = await fetch(this.url, {...opzioni, signal: AbortSignal.timeout(Math.min(45000, Math.max(1, this.fine - Date.now())))}); if (!r.ok) throw Error('HTTP ' + r.status); return r; }
  async count() { return this.n ??= this.passo ? +(await this.chiedi({method: 'HEAD'})).headers.get('content-length') : (await this.blocco(0)).length; }
  blocco(i) { if (!this.pezzi.has(i)) this.pezzi.set(i, this.chiedi(this.passo ? {headers: {Range: `bytes=${i * this.passo}-${(i + 1) * this.passo - 1}`}} : {}).then(async r => { if (this.passo && r.status !== 206) throw Error('lettura a pezzi rifiutata'); return new Uint8Array(await r.arrayBuffer()); })); return this.pezzi.get(i); }
  async getBytes(da, quanti) {

@@ -133,7 +133,7 @@ function disegnaVoce(v, d) {
 }
 
 async function accendi(v) {
- const s = stato[v.k]; if (!pronta || !s.on) return; if (s.corre) { s.ancora = true; return; } s.corre = true; if (!s.letto) scrivi(v, '…');
+ const s = stato[v.k]; if (!pronta || !s.on) return; if (s.corre) { s.ancora = true; return; } s.corre = true; if (!s.letto) scrivi(v, '…'); const lenta = setTimeout(() => s.letto || scrivi(v, 'fonte lenta, arriva…'), 8000);
  try {
   if (v.monta) { const x = await v.monta(); scrivi(v, x.n ?? x, x.guasto); }
   else {
@@ -145,7 +145,7 @@ async function accendi(v) {
   }
   s.letto = Date.now(); ordina();
  } catch (e) { console.info('fonte', v.k, String(e)); s.prova = Date.now(); scrivi(v, s.letto ? `fermo alle ${new Date(s.letto).toLocaleTimeString('it-IT', {timeStyle: 'short'})}` : 'non risponde', true); }
- s.corre = false; mostra(v, s.on); if (s.ancora) { s.ancora = false; accendi(v); }
+ clearTimeout(lenta); s.corre = false; mostra(v, s.on); if (s.ancora) { s.ancora = false; accendi(v); }
 }
 // i punti fitti sotto, quelli rari sopra e cliccabili
 const ORDINE = ['meteo', 'mare', 'relitti', 'navi', 'incendi', 'vulcani', 'strumenti', 'mareografi', 'foto', 'aerei', 'terremoti', 'disastri', 'iceberg', 'eruzioni', 'maremoti', 'idrofoni', 'dirEventi', 'dirMare', 'dirAnimali'];
@@ -233,7 +233,7 @@ function ruota(si) { const prima = gira; gira = si; $('#gira').setAttribute('ari
 function passo() { if (!gira || map.getZoom() > 3) return; const c = map.getCenter(); c.lng += 4; map.easeTo({center: c, duration: 1000, easing: t => t}); }
 map.on('moveend', passo); $('#gira').setAttribute('aria-pressed', gira); $('#gira').onclick = () => ruota(!gira);
 ['mousedown', 'wheel', 'touchstart'].forEach(t => map.getCanvasContainer().addEventListener(t, () => gira && ruota(false), {passive: true}));
-$('#sat').onclick = e => { const si = e.target.getAttribute('aria-pressed') !== 'true'; e.target.setAttribute('aria-pressed', si); map.getLayer('sat') && map.setLayoutProperty('sat', 'visibility', si ? 'visible' : 'none'); };
+$('#sat').onclick = e => { const si = e.target.getAttribute('aria-pressed') !== 'true'; e.target.setAttribute('aria-pressed', si); ['sat-base', 'sat'].forEach(k => map.getLayer(k) && map.setLayoutProperty(k, 'visibility', si ? 'visible' : 'none')); };
 
 // foto della zona: solo da vicino, dopo una pausa, e di nuovo quelle del mondo quando si torna lontano
 let pausa, eraVicino = false; map.on('moveend', () => { clearTimeout(pausa); const vicino = map.getZoom() >= 5; if (!vicino && !eraVicino) return; pausa = setTimeout(() => { eraVicino = vicino; accendi(VOCI.find(v => v.k === 'foto')); }, 900); });
@@ -298,8 +298,10 @@ $('#tre').onclick = e => rilievo(e.target.getAttribute('aria-pressed') !== 'true
 map.on('load', async () => {
  const scritte = map.getStyle().layers.filter(l => l.type === 'symbol'); etichette = scritte[0]?.id;
  for (const l of scritte) if (JSON.stringify(l.layout?.['text-field'] || '').includes('name')) { map.setLayoutProperty(l.id, 'text-field', ['coalesce', ['get', 'name:it'], ['get', 'name:latin'], ['get', 'name']]); map.setPaintProperty(l.id, 'text-color', '#dbe7f5'); map.setPaintProperty(l.id, 'text-halo-color', 'rgba(4,7,15,.85)'); map.setPaintProperty(l.id, 'text-halo-width', 1.2); }
+ // 21 riquadri del mondo intero sempre pronti: allontanandosi in fretta, dove il satellite deve ancora arrivare si vede questo e non un buco scuro
+ map.addSource('sat-base', {type: 'raster', tileSize: 256, maxzoom: 2, tiles: ['https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg']});
  map.addSource('sat', {type: 'raster', tileSize: 256, maxzoom: 14, tiles: ['https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg'], attribution: '<a href="https://cloudless.eox.at">EOxCloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2020)'});
- map.addLayer({id: 'sat', type: 'raster', source: 'sat', layout: {visibility: $('#sat').getAttribute('aria-pressed') === 'true' ? 'visible' : 'none'}}, etichette);
+ for (const k of ['sat-base', 'sat']) map.addLayer({id: k, type: 'raster', source: k, ...(k === 'sat-base' ? {maxzoom: 10} : {}), layout: {visibility: $('#sat').getAttribute('aria-pressed') === 'true' ? 'visible' : 'none'}}, etichette);
  try { const c = await json('dati/confini.json'); preparaPaesi(c); map.addSource('c', {type: 'geojson', data: c});
   map.addLayer({id: 'c-fondo', type: 'fill', source: 'c', paint: {'fill-color': '#4ea1ff', 'fill-opacity': ['case', ['==', ['get', 'f'], 1], .07, 0]}}, etichette);
   map.addLayer({id: 'c-linea', type: 'line', source: 'c', paint: {'line-color': '#4a6b99', 'line-width': .6}}, etichette);
