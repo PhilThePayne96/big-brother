@@ -1,7 +1,7 @@
 'use strict';
 /* Aerei: si leggono dal nostro passaggio (la fonte non risponde ai browser), entro 500 km dal centro e solo da vicino.
    Tra una lettura e l'altra ogni aereo avanza con la sua velocità e la sua rotta. Il passaggio toglie chi ha chiesto di non comparire */
-const PASSAGGIO = location.hostname === '127.0.0.1' ? location.origin + '/passaggio' : ''; // vuoto: il livello non compare
+const PASSAGGIO = location.hostname === '127.0.0.1' ? location.origin + '/passaggio' : 'https://big-brother-aerei.philthepayne96.workers.dev'; // vuoto: il livello non compare
 const AEREI_ZOOM = 6, AEREI_OGNI = 20e3, AEREI_VECCHI = 90; // secondi oltre i quali una posizione non si mostra più
 const QUOTE = [['A terra', '#9fb3cc'], ['Fino a 3.000 m', '#7ee081'], ['3.000-9.000 m', '#ffd23f'], ['Oltre 9.000 m', '#ff9f5a']];
 const inMetri = piedi => piedi * .3048, fascia = a => a.terra ? 0 : a.quota == null || inMetri(a.quota) < 3000 ? 1 : inMetri(a.quota) < 9000 ? 2 : 3;
