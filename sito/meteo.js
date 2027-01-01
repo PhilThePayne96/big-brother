@@ -53,7 +53,7 @@ const COL_ONDE = [[0, 30, 110, 150, 40], [1, 40, 150, 175, 110], [2.5, 70, 205, 
 const rampa = (r, v, out, o) => { let i = 0; while (i < r.length - 2 && v >= r[i + 1][0]) i++; const a = r[i], b = r[i + 1], q = Math.max(0, Math.min(1, (v - a[0]) / (b[0] - a[0]))); for (let k = 1; k < 5; k++) out[o + k - 1] = a[k] + (b[k] - a[k]) * q; };
 async function dipingi(k, colora) {
  const L = TELEFONO ? 1024 : 2048, t = document.createElement('canvas'); t.width = t.height = L; const x = t.getContext('2d'), im = x.createImageData(L, L);
- for (let r = 0; r < L; r++) { const lat = latDa(Math.PI * (1 - 2 * (r + .5) / L)); for (let i = 0; i < L; i++) colora((i + .5) / L * 360 - 180, lat, im.data, (r * L + i) * 4); }
+ for (let r = 0; r < L; r++) { const lat = latDa(Math.PI * (1 - 2 * (r + .5) / L)); const q = Math.min(1, (85.05 - Math.abs(lat)) / 1.3); /* vicino ai poli sfuma: l'immagine finisce a 85 gradi e si vedeva il taglio */ for (let i = 0; i < L; i++) { const o = (r * L + i) * 4; colora((i + .5) / L * 360 - 180, lat, im.data, o); if (q < 1) im.data[o + 3] *= q; } }
  x.putImageData(im, 0, 0); const url = URL.createObjectURL(await new Promise(r => t.toBlob(r))), s = map.getSource(k), M = 85.051129, coordinates = [[-180, M], [180, M], [180, -M], [-180, -M]];
  if (s) s.updateImage({url, coordinates}); else map.addSource(k, {type: 'image', url, coordinates}); setTimeout(() => URL.revokeObjectURL(url), 6e4);
 }

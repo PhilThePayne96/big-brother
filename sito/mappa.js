@@ -233,7 +233,7 @@ function ruota(si) { const prima = gira; gira = si; $('#gira').setAttribute('ari
 function passo() { if (!gira || map.getZoom() > 3) return; const c = map.getCenter(); c.lng += 4; map.easeTo({center: c, duration: 1000, easing: t => t}); }
 map.on('moveend', passo); $('#gira').setAttribute('aria-pressed', gira); $('#gira').onclick = () => ruota(!gira);
 ['mousedown', 'wheel', 'touchstart'].forEach(t => map.getCanvasContainer().addEventListener(t, () => gira && ruota(false), {passive: true}));
-$('#sat').onclick = e => { const si = e.target.getAttribute('aria-pressed') !== 'true'; e.target.setAttribute('aria-pressed', si); ['sat-base', 'sat'].forEach(k => map.getLayer(k) && map.setLayoutProperty(k, 'visibility', si ? 'visible' : 'none')); };
+$('#sat').onclick = e => { const si = e.target.getAttribute('aria-pressed') !== 'true'; e.target.setAttribute('aria-pressed', si); ['sat-base', 'sat', 'poli'].forEach(k => map.getLayer(k) && map.setLayoutProperty(k, 'visibility', si ? 'visible' : 'none')); };
 
 // foto della zona: solo da vicino, dopo una pausa, e di nuovo quelle del mondo quando si torna lontano
 let pausa, eraVicino = false; map.on('moveend', () => { clearTimeout(pausa); const vicino = map.getZoom() >= 5; if (!vicino && !eraVicino) return; pausa = setTimeout(() => { eraVicino = vicino; accendi(VOCI.find(v => v.k === 'foto')); }, 900); });
@@ -295,6 +295,13 @@ function rilievo(si) {
 }
 $('#tre').onclick = e => rilievo(e.target.getAttribute('aria-pressed') !== 'true');
 
+// i confini come linee, senza i lati finti che chiudono le aree sul meridiano 180 e al Polo Sud
+function bordi(c) { const finto = (a, b) => Math.abs(a[0]) === 180 && Math.abs(b[0]) === 180 || a[1] < -85 && b[1] < -85;
+ return fc(c.features.map(f => { const L = []; for (const poli of f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates) for (const r of poli) { let l = [r[0]]; for (let i = 1; i < r.length; i++) { if (finto(r[i - 1], r[i])) { if (l.length > 1) L.push(l); l = []; } l.push(r[i]); } if (l.length > 1) L.push(l); } return {type: 'Feature', properties: f.properties, geometry: {type: 'MultiLineString', coordinates: L}}; })); }
+// oltre l'ultima terra a nord (Groenlandia, 83,6) il satellite finisce a 85 gradi e da lì al polo la mappa stira l'ultima riga: sopra, anelli sovrapposti che sfumano in un colore solo
+function calotte() { const anelli = []; for (const [s, c] of [[1, '#13233d'], [-1, '#fefefe']]) for (let i = 0; i < 24; i++) { const a = s * (83.75 + i * .055), b = s * 85.06; anelli.push({type: 'Feature', properties: {c, o: i < 23 ? .25 : 1}, geometry: {type: 'Polygon', coordinates: [[[-180, a], [180, a], [180, b], [-180, b], [-180, a]]]}}); }
+ map.addSource('poli', {type: 'geojson', data: fc(anelli)}); map.addLayer({id: 'poli', type: 'fill', source: 'poli', layout: {visibility: $('#sat').getAttribute('aria-pressed') === 'true' ? 'visible' : 'none'}, paint: {'fill-color': ['get', 'c'], 'fill-opacity': ['get', 'o'], 'fill-antialias': false}}, etichette); }
+
 map.on('load', async () => {
  const scritte = map.getStyle().layers.filter(l => l.type === 'symbol'); etichette = scritte[0]?.id;
  for (const l of scritte) if (JSON.stringify(l.layout?.['text-field'] || '').includes('name')) { map.setLayoutProperty(l.id, 'text-field', ['coalesce', ['get', 'name:it'], ['get', 'name:latin'], ['get', 'name']]); map.setPaintProperty(l.id, 'text-color', '#dbe7f5'); map.setPaintProperty(l.id, 'text-halo-color', 'rgba(4,7,15,.85)'); map.setPaintProperty(l.id, 'text-halo-width', 1.2); }
@@ -302,9 +309,10 @@ map.on('load', async () => {
  map.addSource('sat-base', {type: 'raster', tileSize: 256, maxzoom: 2, tiles: ['https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg']});
  map.addSource('sat', {type: 'raster', tileSize: 256, maxzoom: 14, tiles: ['https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg'], attribution: '<a href="https://cloudless.eox.at">EOxCloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2020)'});
  for (const k of ['sat-base', 'sat']) map.addLayer({id: k, type: 'raster', source: k, ...(k === 'sat-base' ? {maxzoom: 10} : {}), layout: {visibility: $('#sat').getAttribute('aria-pressed') === 'true' ? 'visible' : 'none'}}, etichette);
- try { const c = await json('dati/confini.json'); preparaPaesi(c); map.addSource('c', {type: 'geojson', data: c});
-  map.addLayer({id: 'c-fondo', type: 'fill', source: 'c', paint: {'fill-color': '#4ea1ff', 'fill-opacity': ['case', ['==', ['get', 'f'], 1], .07, 0]}}, etichette);
-  map.addLayer({id: 'c-linea', type: 'line', source: 'c', paint: {'line-color': '#4a6b99', 'line-width': .6}}, etichette);
-  map.addLayer({id: 'c-scelto', type: 'line', source: 'c', filter: ['==', ['get', 'c'], ''], paint: {'line-color': '#7cc4ff', 'line-width': 2.5}}); } catch (e) { console.info('fonte', 'confini', String(e)); }
+ try { const c = await json('dati/confini.json'); preparaPaesi(c); map.addSource('c', {type: 'geojson', data: c}); map.addSource('c-bordi', {type: 'geojson', data: bordi(c)});
+  map.addLayer({id: 'c-fondo', type: 'fill', source: 'c', paint: {'fill-color': '#4ea1ff', 'fill-opacity': ['case', ['all', ['==', ['get', 'f'], 1], ['!=', ['get', 'c'], 'ATA']], .07, 0]}}, etichette); // l'Antartide colorata lasciava uno spicchio diverso attorno al polo
+  map.addLayer({id: 'c-linea', type: 'line', source: 'c-bordi', paint: {'line-color': '#4a6b99', 'line-width': .6}}, etichette);
+  map.addLayer({id: 'c-scelto', type: 'line', source: 'c-bordi', filter: ['==', ['get', 'c'], ''], paint: {'line-color': '#7cc4ff', 'line-width': 2.5}}); } catch (e) { console.info('fonte', 'confini', String(e)); }
+ calotte();
  Effetti.prepara(); pronta = true; passo(); if (PASSAGGIO) giraAerei(); await Promise.all(VOCI.map(accendi)); document.body.dataset.pronta = 1;
 });
