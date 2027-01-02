@@ -12,7 +12,15 @@ const eta = d => { const h = (Date.now() - new Date(d)) / 36e5; return h < 48 ? 
 // file preparati dai nostri script: "vecchio" oltre le ore indicate
 const file = async (n, ore) => { const d = await json(`dati/${n}.json`); d.vecchio = ore && Date.now() - new Date(d.aggiornato) > ore * 36e5 ? eta(d.aggiornato) : ''; return d; };
 
-const map = new maplibregl.Map({fadeDuration: 250, /* con i 300 ms di serie, su schermi a 165 Hz, etichette e misura del globo si agganciano e la mappa non si ferma più */ container: 'mappa', style: 'https://tiles.openfreemap.org/styles/dark', center: [12.5, 42], zoom: innerWidth < 700 ? 3.6 : 4.3, attributionControl: {compact: true, customAttribution: '<a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a>'}});
+const SFUMA = 250; // ms di comparsa delle etichette
+const map = new maplibregl.Map({fadeDuration: SFUMA, container: 'mappa', style: 'https://tiles.openfreemap.org/styles/dark', center: [12.5, 42], zoom: innerWidth < 700 ? 3.6 : 4.3, attributionControl: {compact: true, customAttribution: '<a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a>'}});
+// Etichette e misura del globo di MapLibre possono tenersi sveglie a vicenda: la mappa ferma si ridisegna senza fine e consuma batteria. Dipende da quanti fotogrammi dura un giro, quindi nessun valore di fadeDuration basta sempre, e 0 dimezza la fluidità in movimento
+// Se da ferma si ridisegna da 1,5 s di fila, per pochi fotogrammi le etichette compaiono senza sfumare: l'aggancio si rompe. _fadeDuration è interno a MapLibre 5.24.2: se cambia versione, rilanciare la prova "riposo"
+{
+ let inizio = 0, prima = 0, corti = 0; const daCapo = t => { inizio = t; corti = 0; map._fadeDuration = SFUMA; };
+ map.on('render', () => { const t = performance.now(); if (map.isMoving() || t - prima > 200) daCapo(t); prima = t; if (t - inizio < 1500) return; if (++corti > 12) daCapo(t); else map._fadeDuration = 0; });
+ map.on('idle', () => daCapo(performance.now()));
+}
 map.addControl(new maplibregl.NavigationControl(), 'top-right');
 map.on('style.load', () => map.setProjection({type: 'globe'}));
 
